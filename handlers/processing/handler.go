@@ -125,7 +125,7 @@ func (h *Handler) newRequest(req *http.Request) (*request, *server.Error) {
 	meta.Set(req.Context(), meta.KeyOptions, o)
 
 	// verify that image URL came from the valid source
-	err = h.Security().VerifySourceURL(imageURL)
+	err = h.Security().VerifySourceURL(imageURL, h.Fetcher().SourcePath(imageURL))
 	if err != nil {
 		return nil, server.NewError(errctx.Wrap(err), handlers.ErrCategorySecurity)
 	}

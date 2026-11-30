@@ -445,6 +445,13 @@ func (ab *AsyncBuffer) offsetAvailable(off int64) (bool, error) {
 	// In case the reader is finished reading, and we have not read enough
 	// data yet, return either error or EOF
 	if ab.finished.Load() {
+		// The reader may have added the last chunk and finished between the bytesRead
+		// check above and the finished check. bytesRead is always updated before
+		// finished is set, so once finished is observed, bytesRead is final: re-check it.
+		if off < ab.bytesRead.Load() {
+			return true, nil
+		}
+
 		// In case, error has occurred, we need to return it
 		if err := ab.Error(); err != nil {
 			return false, err

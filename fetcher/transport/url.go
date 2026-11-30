@@ -77,8 +77,8 @@ func SourcePath(u, sep string) string {
 		return ""
 	}
 
-	if IsUrlSchemeHTTP(parsedUrl) {
-		return parsedUrl.EscapedPath()
+	if parsedUrl.Scheme == "http" || parsedUrl.Scheme == "https" {
+		return parsedUrl.Path
 	}
 
 	_, key, _ := GetBucketAndKey(parsedUrl, sep)

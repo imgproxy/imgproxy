@@ -1,13 +1,5 @@
 # Changelog
 
-## [4.0.25] - 2026-11-23
-### Changed
-- Updated dependencies.
-
-### Fixed
-- Fix handling of IPTC datasets whose declared length exceeds the available data.
-- (pro) Fixed OOM errors in the SVG minifier caused by invalid paths.
-
 ## [4.1.0] - TBA
 ### Added
 - `requests_total`, `status_codes_total`, `errors_total`, `request_duration_seconds`, `request_span_duration_seconds` metrics to OpenTelemetry.
@@ -20,6 +12,24 @@
 ### Changed
 - OpenTelemetry logs exporter now exports logs in OpenTelemetry Log Data Model format instead of formatted strings.
 - (pro) Improved advanced smart crop.
+
+## [4.0.26] - 2026-11-30
+### Changed
+- Forbid source URLs containing dot-only path segments (e.g., `/../`) for security reasons.
+- All attributes whose names start with 'on' are now removed during SVG sanitization.
+- Updated dependencies.
+
+## Fixed
+- Fixed asyncbuffer behavior when the background download finishes between the byte-count and completion checks.
+- Local filesystem reads left descriptors open on errors.
+
+## [4.0.25] - 2026-11-23
+### Changed
+- Updated dependencies.
+
+### Fixed
+- Fix handling of IPTC datasets whose declared length exceeds the available data.
+- (pro) Fixed OOM errors in the SVG minifier caused by invalid paths.
 
 ## [4.0.24] - 2026-11-12
 ### Changed
