@@ -3,6 +3,7 @@
 ## [4.0.26] - TBA
 ### Changed
 - Forbid source URLs containing dot-only path segments (e.g., `/../`) for security reasons.
+- All attributes whose names start with 'on' are now removed during SVG sanitization.
 
 ## [4.0.25] - 2026-11-23
 ### Changed

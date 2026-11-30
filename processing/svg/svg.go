@@ -131,8 +131,7 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 
 	// Filter out unsafe attributes (such as on* events)
 	el.Attrs.Filter(func(attr *xmlparser.Attribute) bool {
-		_, unsafe := unsafeAttrs[attr.Name.Local()]
-		return !unsafe
+		return !isEventAttr(attr.Name.Local())
 	})
 
 	switch tagName {
@@ -170,6 +169,11 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 
 	// Keep this element
 	return true
+}
+
+// isEventAttr reports whether the attribute name is an event handler (starts with "on").
+func isEventAttr(name string) bool {
+	return len(name) >= 2 && strings.EqualFold(name[:2], "on")
 }
 
 // isUnsafeAnimation reports whether el is a SMIL animation element that targets

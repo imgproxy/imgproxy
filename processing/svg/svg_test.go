@@ -60,7 +60,7 @@ func (s *SvgTestSuite) TestSanitize() {
 	s.compare(expected, actual)
 }
 
-func (s *SvgTestSuite) TestSanitizeAnimation() {
+func (s *SvgTestSuite) TestSanitizeAnimation() { //nolint:dupl
 	config := svg.NewDefaultConfig()
 	svgProc := svg.New(&config)
 
@@ -88,6 +88,49 @@ func (s *SvgTestSuite) TestSanitizeAnimation() {
 			name:     "other attribute kept",
 			in:       `<svg><rect><animate attributeName="opacity" to="0"/></rect></svg>`,
 			expected: `<svg><rect><animate attributeName="opacity" to="0"/></rect></svg>`,
+		},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			actual, err := svgProc.Process(options.New(), in)
+			s.Require().NoError(err)
+
+			expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.expected))
+			s.compare(expected, actual)
+		})
+	}
+}
+
+func (s *SvgTestSuite) TestSanitizeEventAttrs() { //nolint:dupl
+	config := svg.NewDefaultConfig()
+	svgProc := svg.New(&config)
+
+	tests := []struct {
+		name     string
+		in       string
+		expected string
+	}{
+		{
+			name:     "onclick",
+			in:       `<svg><rect onclick="alert(1)" fill="red"/></svg>`,
+			expected: `<svg><rect fill="red"/></svg>`,
+		},
+		{
+			name:     "mixed case",
+			in:       `<svg><rect OnClIcK="a()" ONLOAD="b()" fill="red"/></svg>`,
+			expected: `<svg><rect fill="red"/></svg>`,
+		},
+		{
+			name:     "namespaced",
+			in:       `<svg xmlns:xlink="http://www.w3.org/1999/xlink"><rect xlink:onfoo="a()" fill="red"/></svg>`,
+			expected: `<svg xmlns:xlink="http://www.w3.org/1999/xlink"><rect fill="red"/></svg>`,
+		},
+		{
+			name:     "unlisted event",
+			in:       `<svg><rect onfuturething="a()" fill="red"/></svg>`,
+			expected: `<svg><rect fill="red"/></svg>`,
 		},
 	}
 
