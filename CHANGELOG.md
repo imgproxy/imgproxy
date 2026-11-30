@@ -7,7 +7,7 @@
 - Updated dependencies.
 
 ## Fixed
-- asyncbuffer behavior when the background download finishes between the byte-count and completion checks.
+- Fixed asyncbuffer behavior when the background download finishes between the byte-count and completion checks.
 - Local filesystem reads left descriptors open on errors.
 
 ## [4.0.25] - 2026-11-23
