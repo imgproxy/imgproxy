@@ -1,9 +1,10 @@
 # Changelog
 
-## [4.0.26] - TBA
+## [4.0.26] - 2026-11-30
 ### Changed
 - Forbid source URLs containing dot-only path segments (e.g., `/../`) for security reasons.
 - All attributes whose names start with 'on' are now removed during SVG sanitization.
+- Updated dependencies.
 
 ## Fixed
 - asyncbuffer behavior when the background download finishes between the byte-count and completion checks.
