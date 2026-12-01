@@ -117,7 +117,7 @@ func NewReadFull(r io.ReadCloser, dataLen int, finishFn ...context.CancelFunc) (
 
 	// If error occurred during reading, return it
 	if ab.Error() != nil {
-		ab.Close() // Reader should be closed and resources released
+		_ = ab.Close() // Reader should be closed and resources released
 		return nil, ab.Error()
 	}
 
@@ -443,8 +443,15 @@ func (ab *AsyncBuffer) offsetAvailable(off int64) (bool, error) {
 	}
 
 	// In case the reader is finished reading, and we have not read enough
-	// data yet, return either error or EOF
+	// data yet, return either error or EOF.
+	// Re-check the byte count here: finished may have been observed after the
+	// initial byte-count check above, in which case data that arrived in the
+	// meantime is available and must not be reported as EOF.
 	if ab.finished.Load() {
+		if off < ab.bytesRead.Load() {
+			return true, nil
+		}
+
 		// In case, error has occurred, we need to return it
 		if err := ab.Error(); err != nil {
 			return false, err
