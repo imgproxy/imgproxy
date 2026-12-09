@@ -29,6 +29,15 @@ func (s *Storage) GetObject(
 		), nil
 	}
 
+	// Azure SDK doesn't escape container names, so names with special characters
+	// (like `?` or `#`) may be interpreted differently than we do here
+	// and bypass allowed/denied lists. Treat such containers as non-existent.
+	if !isValidContainerName(container) {
+		return storage.NewObjectNotFound(
+			"invalid Azure Storage URL: invalid container name",
+		), nil
+	}
+
 	// Check if access to the container is allowed
 	if !common.IsBucketAllowed(container, s.config.AllowedBuckets, s.config.DeniedBuckets) {
 		return nil, fmt.Errorf("access to the Azure Storage container %s is denied", container)

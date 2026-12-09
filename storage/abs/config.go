@@ -61,5 +61,17 @@ func (c *Config) Validate() error {
 		return c.desc.Name.ErrorEmpty()
 	}
 
+	for _, name := range c.AllowedBuckets {
+		if !isValidContainerName(name) {
+			return c.desc.AllowedBuckets.Errorf("invalid Azure Storage container name %q", name)
+		}
+	}
+
+	for _, name := range c.DeniedBuckets {
+		if !isValidContainerName(name) {
+			return c.desc.DeniedBuckets.Errorf("invalid Azure Storage container name: %q", name)
+		}
+	}
+
 	return nil
 }

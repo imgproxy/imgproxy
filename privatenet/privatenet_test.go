@@ -37,6 +37,18 @@ func TestIsPrivate(t *testing.T) {
 
 		// IPv6 public
 		{name: "IPv6 public 2001:4860::", ip: "2001:4860::1", expectPriv: false},
+
+		// RFC 8215 NAT64 local-use (64:ff9b:1::/48), all RFC 6052 layouts
+		{name: "NAT64 local-use /96 10.77.0.10", ip: "64:ff9b:1::a4d:a", expectPriv: true},
+		{name: "NAT64 local-use /96 100.64.0.10", ip: "64:ff9b:1::6440:a", expectPriv: true},
+		{name: "NAT64 local-use /48 10.77.0.10", ip: "64:ff9b:1:a4d:0:a00::", expectPriv: true},
+		{name: "NAT64 local-use /56 192.168.1.1", ip: "64:ff9b:1:c0:a8:101::", expectPriv: true},
+		{name: "NAT64 local-use /64 172.16.0.1", ip: "64:ff9b:1:0:ac:1000:100:0", expectPriv: true},
+		{name: "NAT64 local-use /96 8.8.8.8", ip: "64:ff9b:1::808:808", expectPriv: false},
+		{name: "NAT64 local-use /48 8.8.8.8", ip: "64:ff9b:1:808:8:800::", expectPriv: false},
+		{name: "NAT64 local-use /96 203.0.113.10", ip: "64:ff9b:1::cb00:710a", expectPriv: false},
+		// The bytes the buggy implementation matched; not a NAT64 prefix at all.
+		{name: "Not local-use 64ff:9b01::", ip: "64ff:9b01:0:a00:0:100::", expectPriv: false},
 	}
 
 	for _, tc := range testCases {
@@ -118,31 +130,13 @@ func TestUnwrap(t *testing.T) {
 			expectUnwrapped: net.ParseIP("100.64.0.1"),
 		},
 
-		// RFC 8215 NAT64 local-use (/48)
-		// RFC 6052 §2.2 Figure 1 layout: /48 prefix (6 bytes), then two u bits (2 bytes),
-		// then interleaved IPv4: bytes 6–7 (first two octets), byte 8 reserved, bytes 9–10 (last two octets),
-		// then padding to 16 bytes total.
+		// RFC 8215 NAT64 local-use (64:ff9b:1::/48) is not unwrapped by Unwrap:
+		// the embedding layout depends on the operator's prefix length, so it is
+		// resolved by the check functions, which examine every layout.
 		{
-			name: "NAT64 local-use embedded 10.0.0.1",
-			ip: net.IP{
-				0x64, 0xff, 0x9b, 0x01, 0x00, 0x00, // /48 prefix (bytes 0–5)
-				0x0a, 0x00, // first 2 bytes of 10.0.0.1 (bytes 6–7)
-				0x00,       // reserved (byte 8)
-				0x00, 0x01, // last 2 bytes of 10.0.0.1 (bytes 9–10)
-				0x00, 0x00, 0x00, 0x00, 0x00, // padding to 16 bytes
-			},
-			expectUnwrapped: net.ParseIP("10.0.0.1"),
-		},
-		{
-			name: "NAT64 local-use embedded 192.168.1.1",
-			ip: net.IP{
-				0x64, 0xff, 0x9b, 0x01, 0x00, 0x00, // /48 prefix
-				0xc0, 0xa8, // 192.168
-				0x00,       // reserved
-				0x01, 0x01, // 1.1
-				0x00, 0x00, 0x00, 0x00, 0x00, // padding to 16 bytes
-			},
-			expectUnwrapped: net.ParseIP("192.168.1.1"),
+			name:            "NAT64 local-use is not unwrapped",
+			ip:              net.ParseIP("64:ff9b:1::a4d:a"),
+			expectUnwrapped: nil,
 		},
 
 		// RFC 4380 Teredo (2001::/32)
@@ -228,6 +222,8 @@ func TestRegressionCombined(t *testing.T) {
 		{name: "6to4 192.168.0.1", ip: "2002:c0a8:0001::", shouldFail: true},
 		{name: "NAT64 well-known 172.16.0.1", ip: "64:ff9b::172.16.0.1", shouldFail: true},
 		{name: "NAT64 well-known 100.64.0.1 (CGNAT)", ip: "64:ff9b::100.64.0.1", shouldFail: true},
+		{name: "NAT64 local-use /96 10.77.0.10", ip: "64:ff9b:1::a4d:a", shouldFail: true},
+		{name: "NAT64 local-use /48 10.77.0.10", ip: "64:ff9b:1:a4d:0:a00::", shouldFail: true},
 
 		// IPv6 wrappings of public addresses should pass
 		{name: "IPv4-compatible 8.8.8.8", ip: "::8.8.8.8", shouldFail: false},
@@ -277,6 +273,8 @@ func TestIsLoopback(t *testing.T) {
 
 		// IPv6 embedding loopback
 		{name: "IPv4-compatible loopback ::127.0.0.1", ip: "::127.0.0.1", expectLoopback: true},
+		{name: "NAT64 local-use /96 loopback 127.0.0.1", ip: "64:ff9b:1::7f00:1", expectLoopback: true},
+		{name: "NAT64 local-use /96 public 8.8.8.8", ip: "64:ff9b:1::808:808", expectLoopback: false},
 	}
 
 	for _, tc := range testCases {
@@ -311,6 +309,8 @@ func TestIsLinkLocal(t *testing.T) {
 
 		// IPv6 embedding link-local
 		{name: "IPv4-compatible link-local ::169.254.0.1", ip: "::169.254.0.1", expectLinkLocal: true},
+		{name: "NAT64 local-use /96 link-local 169.254.169.254", ip: "64:ff9b:1::a9fe:a9fe", expectLinkLocal: true},
+		{name: "NAT64 local-use /96 public 8.8.8.8", ip: "64:ff9b:1::808:808", expectLinkLocal: false},
 	}
 
 	for _, tc := range testCases {

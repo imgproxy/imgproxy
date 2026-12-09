@@ -3,10 +3,12 @@ package s3_test
 import (
 	"bytes"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/imgproxy/imgproxy/v4/storage"
+	"github.com/imgproxy/imgproxy/v4/storage/s3"
 	"github.com/imgproxy/imgproxy/v4/storage/testsuite"
 	"github.com/imgproxy/imgproxy/v4/testutil"
 	"github.com/stretchr/testify/suite"
@@ -46,16 +48,34 @@ func (s *ReaderTestSuite) SetupTest() {
 	s.Require().NoError(err)
 }
 
-func (s *ReaderTestSuite) TestGetObjectAccessPoint() {
-	ctx := s.T().Context()
-	reqHeader := make(http.Header)
+// TestDeniedContainerBypass checks that special characters in the bucket name
+// can't be used to bypass the denied buckets list.
+func (s *ReaderTestSuite) TestDeniedContainerBypass() {
+	server := s.s3Storage().Server()
 
-	response, err := s.Storage().GetObject(ctx, reqHeader, "test-access-point", s.TestObjectKey, "")
+	s.Require().NoError(server.Backend().CreateBucket("denied"))
+
+	_, err := server.Backend().PutObject("denied", s.TestObjectKey, nil,
+		bytes.NewReader(s.TestData), int64(len(s.TestData)), nil)
 	s.Require().NoError(err)
-	defer response.Body.Close()
 
-	s.Require().Equal(200, response.Status)
-	s.Require().NotNil(response.Body)
+	os.Setenv("AWS_ACCESS_KEY_ID", "TEST")
+	os.Setenv("AWS_SECRET_ACCESS_KEY", "TEST")
+	os.Setenv("AWS_REGION", "us-east-1")
+
+	config := s3.NewDefaultConfig()
+	config.Endpoint = server.URL()
+	config.Region = "us-east-1"
+	config.EndpointUsePathStyle = true
+
+	s.RequireDeniedContainerBypassBlocked(
+		"denied",
+		func(tr *http.Transport, denied []string) (storage.Reader, error) {
+			config.DeniedBuckets = denied
+
+			return s3.New(&config, tr)
+		},
+	)
 }
 
 func TestReader(t *testing.T) {

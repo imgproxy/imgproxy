@@ -2,9 +2,12 @@ package abs_test
 
 import (
 	"crypto/rand"
+	"crypto/tls"
+	"net/http"
 	"testing"
 
 	"github.com/imgproxy/imgproxy/v4/storage"
+	"github.com/imgproxy/imgproxy/v4/storage/abs"
 	"github.com/imgproxy/imgproxy/v4/storage/testsuite"
 	"github.com/imgproxy/imgproxy/v4/testutil"
 	"github.com/stretchr/testify/suite"
@@ -49,6 +52,31 @@ func (s *ReaderTestSuite) SetupTest() {
 		NewBlockBlobClient(s.TestObjectKey)
 	_, err := absBlob.UploadBuffer(s.T().Context(), s.TestData, nil)
 	s.Require().NoError(err)
+}
+
+// TestDeniedContainerBypass checks that percent-encoded special characters in the container
+// name can't be used to bypass the denied containers list.
+func (s *ReaderTestSuite) TestDeniedContainerBypass() {
+	ctx := s.T().Context()
+
+	_, err := s.absStorage().Client().UploadBuffer(ctx, "denied", s.TestObjectKey, s.TestData, nil)
+	s.Require().NoError(err)
+
+	config := abs.NewDefaultConfig()
+	config.Endpoint = s.absStorage().Server().URL()
+	config.Name = "testaccount"
+	config.Key = "dGVzdGtleQ=="
+
+	s.RequireDeniedContainerBypassBlocked(
+		"denied",
+		func(tr *http.Transport, denied []string) (storage.Reader, error) {
+			config.DeniedBuckets = denied
+
+			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+
+			return abs.New(&config, tr)
+		},
+	)
 }
 
 func TestReader(t *testing.T) {
