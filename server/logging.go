@@ -63,6 +63,7 @@ func LogResponse(
 
 	attrs = append(attrs, additional...)
 
+	//nolint:gosec // NOTE: in v4.1 replace this with attributes
 	slog.LogAttrs(
 		context.Background(),
 		level,
