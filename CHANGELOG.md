@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.27] - TBA
+### Fixed
+- Fixed the private address guard not detecting IPv4 addresses embedded in the RFC 8215 NAT64 local-use prefix (`64:ff9b:1::/48`). All RFC 6052 embedding layouts are now checked.
+- Fixed Azure Blob Storage source URLs with invalid container names (e.g. containing ?, # or /) bypassing the allowed/denied bucket lists.
+
+### Changed
+- Updated dependencies.
+
 ## [4.0.26] - 2026-11-30
 ### Changed
 - Forbid source URLs containing dot-only path segments (e.g., `/../`) for security reasons.

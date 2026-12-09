@@ -7,7 +7,7 @@
 //   - IsLoopback: checks if an address is loopback or unspecified
 //   - IsLinkLocal: checks if an address is link-local
 //   - Unwrap: decodes IPv6 addresses that carry an embedded IPv4 address
-//     per RFC 4291 (IPv4-compatible, IPv4-mapped), RFC 3056 (6to4), RFC 6052/8215 (NAT64),
+//     per RFC 4291 (IPv4-compatible, IPv4-mapped), RFC 3056 (6to4), RFC 6052 (NAT64 well-known),
 //     RFC 4380 (Teredo), and RFC 5214 (ISATAP).
 //
 // The Unwrap function is used to detect SSRF bypasses where an attacker wraps
@@ -15,12 +15,15 @@
 // IPv6 embedding form that, on its own, doesn't appear private.
 //
 // All check functions also check any IPv4 address embedded via Unwrap,
-// ensuring no escapes via IPv6 embedding.
+// ensuring no escapes via IPv6 embedding. The RFC 8215 NAT64 local-use prefix
+// (64:ff9b:1::/48) is covered too, but because its embedding layout depends on
+// the operator's prefix length, every RFC 6052 layout is checked instead of
+// being unwrapped to a single address.
 package privatenet
 
 import (
-	"bytes"
 	"net"
+	"slices"
 )
 
 var (
@@ -29,13 +32,12 @@ var (
 	// RFC 6052 - NAT64 well-known prefix
 	nat64WellKnown = mustParseCIDR("64:ff9b::/96")
 	// RFC 8215 - NAT64 local-use prefix
-	nat64LocalUse6Bytes = [6]byte{0x64, 0xff, 0x9b, 0x01, 0x00, 0x00}
+	nat64LocalUse = mustParseCIDR("64:ff9b:1::/48")
 	// unwrappers holds all IPv6-embedding unwrapping functions
 	unwrappers = []func(net.IP) (net.IP, bool){
 		unwrapIPv4Compatible,
 		unwrap6to4,
 		unwrapNAT64WellKnown,
-		unwrapNAT64LocalUse,
 		unwrapTeredo,
 		unwrapISATAP,
 	}
@@ -72,11 +74,13 @@ func IsLinkLocal(ip net.IP) bool {
 // and returns the decoded IPv4 address. Returns nil if ip is not an IPv6-embeds-IPv4
 // form, or if ip is already an IPv4 address. Follows the errors.Unwrap convention.
 //
+// RFC 8215 NAT64 local-use addresses are not unwrapped here: their layout is
+// ambiguous, so the check functions handle them via nat64LocalUseCandidates.
+//
 // Recognizes:
 //   - RFC 4291 §2.5.5 IPv4-compatible (::a.b.c.d) and IPv4-mapped (::ffff:a.b.c.d)
 //   - RFC 3056 6to4 (2002:a.b.c.d::/16) — bits 16–47 encode the IPv4 address
 //   - RFC 6052 NAT64 well-known (64:ff9b::a.b.c.d/96) — last 32 bits
-//   - RFC 8215 NAT64 local-use (/48 layout per RFC 6052 §2.2)
 //   - RFC 4380 Teredo (2001::/32) — last 32 bits XORed with 0xFFFFFFFF
 //   - RFC 5214 ISATAP (interface ID 0000:5EFE:a.b.c.d or 0200:5EFE:a.b.c.d)
 func Unwrap(ip net.IP) net.IP {
@@ -99,10 +103,12 @@ func Unwrap(ip net.IP) net.IP {
 	return nil
 }
 
-// checkAddr reports whether check matches ip, or the IPv4 address embedded in
-// ip (if any). Unwrap yields at most one embedding layer — its result, when
-// non-nil, always resolves as bare IPv4 and Unwrap on it returns nil — so a
-// single extra check is sufficient; there is nothing further to unwrap.
+// checkAddr reports whether check matches ip, or any IPv4 address embedded in
+// ip. Unwrap yields at most one embedding layer — its result, when non-nil,
+// always resolves as bare IPv4 and Unwrap on it returns nil — so a single
+// extra check is sufficient. NAT64 local-use addresses may carry several
+// candidate IPv4 addresses (one per RFC 6052 layout); a match on any of them
+// is a match.
 func checkAddr(ip net.IP, check func(net.IP) bool) bool {
 	if ip == nil {
 		return false
@@ -110,10 +116,42 @@ func checkAddr(ip net.IP, check func(net.IP) bool) bool {
 	if check(ip) {
 		return true
 	}
-	if unwrapped := Unwrap(ip); unwrapped != nil {
-		return check(unwrapped)
+	if unwrapped := Unwrap(ip); unwrapped != nil && check(unwrapped) {
+		return true
 	}
-	return false
+
+	return slices.ContainsFunc(nat64LocalUseCandidates(ip), check)
+}
+
+// nat64LocalUseCandidates returns the IPv4 addresses embedded in an address
+// from the RFC 8215 local-use prefix 64:ff9b:1::/48, read under every RFC 6052
+// §2.2 layout that fits inside that /48 (/48, /56, /64 and /96). The operator
+// picks the NAT64 prefix length and the address alone does not say which one
+// is in use, so the caller must check every reading. Readings in 0.0.0.0/8 are
+// skipped: they are what the zero padding of a different layout produces, and
+// no translator forwards to that block.
+func nat64LocalUseCandidates(ip net.IP) []net.IP {
+	ip = ip.To16()
+	if ip == nil || ip.To4() != nil || !nat64LocalUse.Contains(ip) {
+		return nil
+	}
+
+	readings := [][4]byte{
+		{ip[6], ip[7], ip[9], ip[10]},    // /48: bits 48-63, u octet, bits 72-87
+		{ip[7], ip[9], ip[10], ip[11]},   // /56: bits 56-63, u octet, bits 72-95
+		{ip[9], ip[10], ip[11], ip[12]},  // /64: bits 72-103
+		{ip[12], ip[13], ip[14], ip[15]}, // /96: bits 96-127
+	}
+
+	candidates := make([]net.IP, 0, len(readings))
+	for _, r := range readings {
+		if r[0] == 0 {
+			continue
+		}
+		candidates = append(candidates, net.IPv4(r[0], r[1], r[2], r[3]))
+	}
+
+	return candidates
 }
 
 func isPrivateAddr(ip net.IP) bool {
@@ -152,17 +190,6 @@ func unwrapNAT64WellKnown(ip net.IP) (net.IP, bool) {
 	// RFC 6052 NAT64 well-known (64:ff9b::/96). IPv4 is in the last 32 bits.
 	if nat64WellKnown.Contains(ip) {
 		return net.IPv4(ip[12], ip[13], ip[14], ip[15]), true
-	}
-	return nil, false
-}
-
-func unwrapNAT64LocalUse(ip net.IP) (net.IP, bool) {
-	// RFC 8215 NAT64 local-use (/48 layout per RFC 6052 §2.2).
-	// Prefix bytes 0–5 are 64:ff9b:1 (the /48 prefix).
-	// The IPv4 address occupies bytes 6–9 after the prefix, with byte 8 reserved (must be 0).
-	// So IPv4 is encoded as bytes 6, 7, 9, 10.
-	if bytes.HasPrefix(ip, nat64LocalUse6Bytes[:]) {
-		return net.IPv4(ip[6], ip[7], ip[9], ip[10]), true
 	}
 	return nil, false
 }
