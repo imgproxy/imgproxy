@@ -2,12 +2,10 @@ package abs_test
 
 import (
 	"crypto/rand"
+	"crypto/tls"
 	"net/http"
-	"net/url"
 	"testing"
 
-	"github.com/imgproxy/imgproxy/v4/fetcher/transport"
-	"github.com/imgproxy/imgproxy/v4/fetcher/transport/generichttp"
 	"github.com/imgproxy/imgproxy/v4/storage"
 	"github.com/imgproxy/imgproxy/v4/storage/abs"
 	"github.com/imgproxy/imgproxy/v4/storage/testsuite"
@@ -68,36 +66,17 @@ func (s *ReaderTestSuite) TestDeniedContainerBypass() {
 	config.Endpoint = s.absStorage().Server().URL()
 	config.Name = "testaccount"
 	config.Key = "dGVzdGtleQ=="
-	config.DeniedBuckets = []string{"denied"}
 
-	tc := generichttp.NewDefaultConfig()
-	tc.IgnoreSslVerification = true
+	s.RequireDeniedContainerBypassBlocked(
+		"denied",
+		func(tr *http.Transport, denied []string) (storage.Reader, error) {
+			config.DeniedBuckets = denied
 
-	trans, err := generichttp.New(false, &tc)
-	s.Require().NoError(err)
+			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 
-	st, err := abs.New(&config, trans)
-	s.Require().NoError(err)
-
-	rt := transport.NewRoundTripper(st, "")
-
-	for _, src := range []string{
-		"abs://denied/" + s.TestObjectKey,
-		"abs://denied%3F/" + s.TestObjectKey,
-		"abs://denied%23/" + s.TestObjectKey,
-	} {
-		u, err := url.Parse(transport.EscapeURL(src))
-		s.Require().NoError(err)
-
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-		s.Require().NoError(err)
-
-		resp, err := rt.RoundTrip(req)
-		if err == nil {
-			s.Require().NotEqual(http.StatusOK, resp.StatusCode, src)
-			resp.Body.Close()
-		}
-	}
+			return abs.New(&config, tr)
+		},
+	)
 }
 
 func TestReader(t *testing.T) {
