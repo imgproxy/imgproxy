@@ -98,11 +98,36 @@ func (s *WorkersTestSuite) TestContextCanceled() {
 	s.Require().ErrorIs(err, context.Canceled, "Context canceled error expected")
 }
 
+func (s *WorkersTestSuite) TestStalled() {
+	s.config().WorkersNumber = 2
+	wks := s.wks()
+
+	s.False(wks.Stalled(0), "idle workers are not stalled")
+
+	release1, err := wks.Acquire(s.T().Context())
+	s.Require().NoError(err)
+	time.Sleep(2 * time.Millisecond)
+	s.False(wks.Stalled(0), "one of two workers held is not stalled")
+
+	release2, err := wks.Acquire(s.T().Context())
+	s.Require().NoError(err)
+	s.False(wks.Stalled(time.Hour))
+	time.Sleep(2 * time.Millisecond)
+	s.True(wks.Stalled(time.Millisecond))
+
+	release1()
+	s.False(wks.Stalled(0), "released worker means not stalled")
+	release2()
+}
+
 func (s *WorkersTestSuite) TestSemaphoresInvalidConfig() {
 	_, err := workers.New(&workers.Config{RequestsQueueSize: 0, WorkersNumber: 0})
 	s.Require().Error(err)
 
 	_, err = workers.New(&workers.Config{RequestsQueueSize: -1, WorkersNumber: 1})
+	s.Require().Error(err)
+
+	_, err = workers.New(&workers.Config{WorkersNumber: 1, StallTimeout: -time.Second})
 	s.Require().Error(err)
 }
 

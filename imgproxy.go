@@ -140,7 +140,7 @@ func New(ctx context.Context, config *Config) (*Imgproxy, error) {
 		conditionalHeaders:     conditionalHeaders,
 	}
 
-	imgproxy.handlers.Health = healthhandler.New()
+	imgproxy.handlers.Health = healthhandler.New(workers, config.Workers.StallTimeout)
 	imgproxy.handlers.Landing = landinghandler.New()
 
 	imgproxy.handlers.Stream, err = streamhandler.New(imgproxy, &config.Handlers.Stream)
