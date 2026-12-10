@@ -2,7 +2,6 @@
 #include <stdint.h> // uintptr_t
 
 #include <vips/vips.h>
-#include <vips/vips7compat.h>
 #include <vips/vector.h>
 #include <vips/foreign.h>
 
