@@ -19,3 +19,7 @@ func TestStallTimeoutParsedInLambda(t *testing.T) {
 	require.Equal(t, 1, cfg.WorkersNumber)
 	require.Equal(t, 30*time.Second, cfg.StallTimeout)
 }
+
+func TestStallTimeoutDefault(t *testing.T) {
+	require.Equal(t, 5*time.Minute, workers.NewDefaultConfig().StallTimeout)
+}

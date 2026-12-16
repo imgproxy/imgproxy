@@ -25,10 +25,7 @@ func TestHealthHandler(t *testing.T) {
 	rr := httptest.NewRecorder()
 
 	// Create a new health handler
-	wks, err := workers.New(&workers.Config{WorkersNumber: 1})
-	require.NoError(t, err)
-
-	h := health.New(wks, time.Second)
+	h := health.New(nil)
 
 	// Call the handler function directly (no need for actual HTTP request)
 	h.Execute("test-req-id", rwf.NewWriter(rr), nil)
@@ -52,10 +49,10 @@ func TestHealthHandlerWorkersStalled(t *testing.T) {
 	rwf, err := responsewriter.NewFactory(&rwConf)
 	require.NoError(t, err)
 
-	wks, err := workers.New(&workers.Config{WorkersNumber: 1})
+	wks, err := workers.New(&workers.Config{WorkersNumber: 1, StallTimeout: time.Nanosecond})
 	require.NoError(t, err)
 
-	release, err := wks.Acquire(t.Context())
+	release, err := wks.Acquire(t.Context(), "req-1")
 	require.NoError(t, err)
 	defer release()
 
@@ -64,7 +61,7 @@ func TestHealthHandlerWorkersStalled(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 
-	health.New(wks, time.Nanosecond).Execute("test-req-id", rwf.NewWriter(rr), req)
+	health.New(wks).Execute("test-req-id", rwf.NewWriter(rr), req)
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 	assert.Equal(t, "Error", rr.Body.String())
@@ -78,7 +75,7 @@ func TestHealthHandlerStallCheckDisabled(t *testing.T) {
 	wks, err := workers.New(&workers.Config{WorkersNumber: 1})
 	require.NoError(t, err)
 
-	release, err := wks.Acquire(t.Context())
+	release, err := wks.Acquire(t.Context(), "req-1")
 	require.NoError(t, err)
 	defer release()
 
@@ -87,7 +84,7 @@ func TestHealthHandlerStallCheckDisabled(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 
-	health.New(wks, 0).Execute("test-req-id", rwf.NewWriter(rr), req)
+	health.New(wks).Execute("test-req-id", rwf.NewWriter(rr), req)
 
 	assert.Equal(t, http.StatusOK, rr.Code)
 }

@@ -32,17 +32,20 @@ func (w *blockingWriter) Write(b []byte) (int, error) {
 }
 
 // serveBlocked serves an image through a blockingWriter and returns once the write has started.
-// release unblocks the writer (idempotent), done is closed when serving has finished.
-func (s *HealthTestSuite) serveBlocked(router http.Handler) (rw *blockingWriter, release func(), done chan struct{}) {
+// finish unblocks the writer and waits until serving has finished (idempotent).
+func (s *HealthTestSuite) serveBlocked(router http.Handler) (rw *blockingWriter, finish func()) {
 	rw = &blockingWriter{
 		ResponseRecorder: httptest.NewRecorder(),
 		started:          make(chan struct{}),
 		release:          make(chan struct{}),
 	}
-	release = sync.OnceFunc(func() { close(rw.release) })
-	done = make(chan struct{})
+	done := make(chan struct{})
+	finish = sync.OnceFunc(func() {
+		close(rw.release)
+		<-done
+	})
 
-	s.T().Cleanup(release)
+	s.T().Cleanup(finish)
 
 	go func() {
 		defer close(done)
@@ -57,7 +60,7 @@ func (s *HealthTestSuite) serveBlocked(router http.Handler) (rw *blockingWriter,
 		s.FailNow("response write has not started")
 	}
 
-	return rw, release, done
+	return rw, finish
 }
 
 func (s *HealthTestSuite) health(router http.Handler) int {
@@ -73,30 +76,31 @@ func (s *HealthTestSuite) TestStalledWorkersFailHealth() {
 	router, err := s.Imgproxy().BuildRouter()
 	s.Require().NoError(err)
 
-	rw, release, done := s.serveBlocked(router)
+	rw, finish := s.serveBlocked(router)
+	defer finish()
 
 	time.Sleep(300 * time.Millisecond)
 	s.Equal(http.StatusInternalServerError, s.health(router))
 
-	release()
-	<-done
+	finish()
 	s.Equal(http.StatusOK, rw.Code)
 	s.Equal(http.StatusOK, s.health(router))
 }
 
-func (s *HealthTestSuite) TestStallCheckDisabledByDefault() {
+func (s *HealthTestSuite) TestStallCheckDisabled() {
 	s.Config().Workers.WorkersNumber = 1
+	s.Config().Workers.StallTimeout = 0
 
 	router, err := s.Imgproxy().BuildRouter()
 	s.Require().NoError(err)
 
-	rw, release, done := s.serveBlocked(router)
+	rw, finish := s.serveBlocked(router)
+	defer finish()
 
 	time.Sleep(200 * time.Millisecond)
 	s.Equal(http.StatusOK, s.health(router))
 
-	release()
-	<-done
+	finish()
 	s.Equal(http.StatusOK, rw.Code)
 }
 

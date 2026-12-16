@@ -15,7 +15,7 @@ var (
 	IMGPROXY_WORKERS               = env.Int("IMGPROXY_WORKERS")
 	IMGPROXY_WORKERS_STALL_TIMEOUT = env.Duration("IMGPROXY_WORKERS_STALL_TIMEOUT")
 
-	AWS_LAMBDA_FUNCTION_NAME       = env.String("AWS_LAMBDA_FUNCTION_NAME")
+	AWS_LAMBDA_FUNCTION_NAME = env.String("AWS_LAMBDA_FUNCTION_NAME")
 )
 
 // Config represents [Workers] config
@@ -23,10 +23,10 @@ type Config struct {
 	RequestsQueueSize int // Maximum request queue size
 	WorkersNumber     int // Number of allowed workers
 
-	// StallTimeout is how long all workers can stay busy without any of them
-	// being released before the health check fails. A worker is held until its
-	// response is fully written so the value should exceed the slowest request
-	// plus the response write timeout. Zero disables the check.
+	// StallTimeout is how long a worker can stay busy before the health check
+	// fails. A worker is held until its response is fully written, so the value
+	// should exceed the slowest request plus the response write timeout.
+	// Zero disables the check.
 	StallTimeout time.Duration
 }
 
@@ -35,7 +35,7 @@ func NewDefaultConfig() Config {
 	return Config{
 		RequestsQueueSize: 0,
 		WorkersNumber:     runtime.GOMAXPROCS(0) * 2,
-		StallTimeout:      0,
+		StallTimeout:      5 * time.Minute,
 	}
 }
 

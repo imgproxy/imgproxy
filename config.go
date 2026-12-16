@@ -140,5 +140,13 @@ func (c *Config) Validate() error {
 		return prometheus.IMGPROXY_PROMETHEUS_BIND.Errorf("should be different than IMGPROXY_BIND: %s", c.Server.Bind)
 	}
 
+	stallTimeout := c.Workers.StallTimeout
+	if stallTimeout > 0 && stallTimeout < c.Server.RequestTimeout+c.Server.ResponseWriter.WriteResponseTimeout {
+		workers.IMGPROXY_WORKERS_STALL_TIMEOUT.Warn(
+			"Stall timeout is less than IMGPROXY_TIMEOUT + IMGPROXY_WRITE_RESPONSE_TIMEOUT, " +
+				"slow requests may fail the health check",
+		)
+	}
+
 	return nil
 }
