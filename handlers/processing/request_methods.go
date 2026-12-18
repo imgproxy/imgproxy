@@ -32,7 +32,7 @@ func (r *request) acquireWorker() (context.CancelFunc, errctx.Error) {
 	ctx, cancelSpan := r.Monitoring().StartSpan(r.req.Context(), "Queue", nil)
 	defer cancelSpan()
 
-	fn, err := r.Workers().Acquire(ctx)
+	fn, err := r.Workers().Acquire(ctx, r.reqID)
 	if err != nil {
 		// We don't actually need to check timeout here,
 		// but it's an easy way to check if this is an actual timeout

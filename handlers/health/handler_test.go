@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -11,6 +12,7 @@ import (
 	"github.com/imgproxy/imgproxy/v4/handlers/health"
 	"github.com/imgproxy/imgproxy/v4/httpheaders"
 	"github.com/imgproxy/imgproxy/v4/server/responsewriter"
+	"github.com/imgproxy/imgproxy/v4/workers"
 )
 
 func TestHealthHandler(t *testing.T) {
@@ -23,7 +25,7 @@ func TestHealthHandler(t *testing.T) {
 	rr := httptest.NewRecorder()
 
 	// Create a new health handler
-	h := health.New()
+	h := health.New(nil)
 
 	// Call the handler function directly (no need for actual HTTP request)
 	h.Execute("test-req-id", rwf.NewWriter(rr), nil)
@@ -40,4 +42,49 @@ func TestHealthHandler(t *testing.T) {
 	assert.NotEmpty(t, body)
 
 	assert.Equal(t, "imgproxy is running", body)
+}
+
+func TestHealthHandlerWorkersStalled(t *testing.T) {
+	rwConf := responsewriter.NewDefaultConfig()
+	rwf, err := responsewriter.NewFactory(&rwConf)
+	require.NoError(t, err)
+
+	wks, err := workers.New(&workers.Config{WorkersNumber: 1, StallTimeout: time.Nanosecond})
+	require.NoError(t, err)
+
+	release, err := wks.Acquire(t.Context(), "req-1")
+	require.NoError(t, err)
+	defer release()
+
+	time.Sleep(time.Millisecond)
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+
+	health.New(wks).Execute("test-req-id", rwf.NewWriter(rr), req)
+
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
+	assert.Equal(t, "Error", rr.Body.String())
+}
+
+func TestHealthHandlerStallCheckDisabled(t *testing.T) {
+	rwConf := responsewriter.NewDefaultConfig()
+	rwf, err := responsewriter.NewFactory(&rwConf)
+	require.NoError(t, err)
+
+	wks, err := workers.New(&workers.Config{WorkersNumber: 1})
+	require.NoError(t, err)
+
+	release, err := wks.Acquire(t.Context(), "req-1")
+	require.NoError(t, err)
+	defer release()
+
+	time.Sleep(time.Millisecond)
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+
+	health.New(wks).Execute("test-req-id", rwf.NewWriter(rr), req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
 }

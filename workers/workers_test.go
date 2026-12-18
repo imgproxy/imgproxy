@@ -2,12 +2,15 @@ package workers_test
 
 import (
 	"context"
+	"strconv"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/imgproxy/imgproxy/v4/testutil"
 	"github.com/imgproxy/imgproxy/v4/workers"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"golang.org/x/sync/errgroup"
 )
@@ -36,9 +39,9 @@ func (s *WorkersTestSuite) acquire(ctx context.Context, n int, delay time.Durati
 	// Get the workers instance before running goroutines
 	wks := s.wks()
 
-	for range n {
+	for i := range n {
 		errg.Go(func() error {
-			release, err := wks.Acquire(ctx)
+			release, err := wks.Acquire(ctx, strconv.Itoa(i))
 
 			if err == nil {
 				time.Sleep(delay)
@@ -98,11 +101,51 @@ func (s *WorkersTestSuite) TestContextCanceled() {
 	s.Require().ErrorIs(err, context.Canceled, "Context canceled error expected")
 }
 
+func (s *WorkersTestSuite) TestStalled() {
+	synctest.Test(s.T(), func(t *testing.T) {
+		wks, err := workers.New(&workers.Config{WorkersNumber: 2, StallTimeout: time.Minute})
+		require.NoError(t, err)
+		require.NoError(t, wks.CheckStalled(), "idle workers are not stalled")
+
+		release1, err := wks.Acquire(t.Context(), "req-1")
+		require.NoError(t, err)
+
+		time.Sleep(time.Minute)
+		require.NoError(t, wks.CheckStalled(), "worker is not stalled at the timeout")
+
+		release2, err := wks.Acquire(t.Context(), "req-2")
+		require.NoError(t, err)
+
+		time.Sleep(time.Second)
+		require.ErrorContains(t, wks.CheckStalled(), "req-1")
+
+		release1()
+		require.NoError(t, wks.CheckStalled(), "the other worker is not stalled")
+
+		release2()
+	})
+}
+
+func (s *WorkersTestSuite) TestStallCheckDisabled() {
+	wks, err := workers.New(&workers.Config{WorkersNumber: 1})
+	s.Require().NoError(err)
+
+	release, err := wks.Acquire(s.T().Context(), "req-1")
+	s.Require().NoError(err)
+	defer release()
+
+	time.Sleep(10 * time.Millisecond)
+	s.NoError(wks.CheckStalled())
+}
+
 func (s *WorkersTestSuite) TestSemaphoresInvalidConfig() {
 	_, err := workers.New(&workers.Config{RequestsQueueSize: 0, WorkersNumber: 0})
 	s.Require().Error(err)
 
 	_, err = workers.New(&workers.Config{RequestsQueueSize: -1, WorkersNumber: 1})
+	s.Require().Error(err)
+
+	_, err = workers.New(&workers.Config{WorkersNumber: 1, StallTimeout: -time.Second})
 	s.Require().Error(err)
 }
 
