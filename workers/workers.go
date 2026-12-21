@@ -2,6 +2,9 @@ package workers
 
 import (
 	"context"
+	"fmt"
+	"sync"
+	"time"
 
 	"golang.org/x/sync/semaphore"
 )
@@ -16,6 +19,11 @@ type Workers struct {
 
 	// workers semaphore: limits the number of concurrent image processings
 	workers *semaphore.Weighted
+
+	stallTimeout time.Duration
+
+	mu     sync.Mutex
+	active map[string]time.Time // start times of active workers by request ID
 }
 
 // New creates new semaphores instance
@@ -33,14 +41,16 @@ func New(config *Config) (*Workers, error) {
 	workers := semaphore.NewWeighted(int64(config.WorkersNumber))
 
 	return &Workers{
-		queue:   queue,
-		workers: workers,
+		queue:        queue,
+		workers:      workers,
+		stallTimeout: config.StallTimeout,
+		active:       make(map[string]time.Time, config.WorkersNumber),
 	}, nil
 }
 
 // Acquire acquires a worker.
 // It returns a worker release function and an error if any.
-func (s *Workers) Acquire(ctx context.Context) (context.CancelFunc, error) {
+func (s *Workers) Acquire(ctx context.Context, reqID string) (context.CancelFunc, error) {
 	// First, try to acquire the queue semaphore if configured.
 	// If the queue is full, return an error immediately.
 	releaseQueue, err := s.acquireQueue()
@@ -55,12 +65,43 @@ func (s *Workers) Acquire(ctx context.Context) (context.CancelFunc, error) {
 		return nil, err
 	}
 
+	if s.stallTimeout > 0 {
+		s.mu.Lock()
+		s.active[reqID] = time.Now()
+		s.mu.Unlock()
+	}
+
 	release := func() {
+		if s.stallTimeout > 0 {
+			s.mu.Lock()
+			delete(s.active, reqID)
+			s.mu.Unlock()
+		}
+
 		s.workers.Release(1)
 		releaseQueue()
 	}
 
 	return release, nil
+}
+
+// CheckStalled returns an error if any worker has been busy
+// for longer than the stall timeout.
+func (s *Workers) CheckStalled() error {
+	if s.stallTimeout <= 0 {
+		return nil
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for reqID, startedAt := range s.active {
+		if time.Since(startedAt) > s.stallTimeout {
+			return fmt.Errorf("worker processing request %s is stalled: busy for more than %s", reqID, s.stallTimeout)
+		}
+	}
+
+	return nil
 }
 
 // acquireQueue acquires the queue semaphore and returns release function and error.

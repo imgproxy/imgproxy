@@ -7,16 +7,19 @@ import (
 	"github.com/imgproxy/imgproxy/v4/httpheaders"
 	"github.com/imgproxy/imgproxy/v4/server"
 	"github.com/imgproxy/imgproxy/v4/vips"
+	"github.com/imgproxy/imgproxy/v4/workers"
 )
 
 var imgproxyIsRunningMsg = []byte("imgproxy is running")
 
 // Handler handles health requests
-type Handler struct{}
+type Handler struct {
+	workers *workers.Workers
+}
 
 // New creates new handler object
-func New() *Handler {
-	return &Handler{}
+func New(workers *workers.Workers) *Handler {
+	return &Handler{workers: workers}
 }
 
 // Execute handles the health request
@@ -31,7 +34,12 @@ func (h *Handler) Execute(
 		ierr   errctx.Error
 	)
 
-	if err := vips.Health(); err == nil {
+	err := vips.Health()
+	if err == nil && h.workers != nil {
+		err = h.workers.CheckStalled()
+	}
+
+	if err == nil {
 		status = http.StatusOK
 		msg = imgproxyIsRunningMsg
 	} else {
