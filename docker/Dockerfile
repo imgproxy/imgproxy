@@ -1,4 +1,4 @@
-ARG BASE_IMAGE_VERSION="v4.0.18"
+ARG BASE_IMAGE_VERSION="v4.0.19"
 
 FROM ghcr.io/imgproxy/imgproxy-base:${BASE_IMAGE_VERSION} AS build
 

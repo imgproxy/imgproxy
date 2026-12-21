@@ -6,6 +6,8 @@ description() { echo "Upgrade direct Go dependencies"; }
 help() { echo "Usage: ./run upgrade-mod"; }
 
 main() {
+  guard_docker "$@"
+
   require_tool_go
 
   go mod tidy

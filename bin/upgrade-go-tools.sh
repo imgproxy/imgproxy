@@ -6,6 +6,8 @@ description() { echo "Upgrade go tool dependencies (go.mod tool directives) to l
 help() { echo "Usage: ./run upgrade-go-tools"; }
 
 main() {
+  guard_docker "$@"
+
   require_tool_go
 
   local tools
