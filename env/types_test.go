@@ -432,6 +432,19 @@ func TestURLPatterns(t *testing.T) {
 			shouldMatch:   []string{"images/vacation/photo.jpg"},
 			shouldntMatch: []string{"images/a/b/photo.jpg"},
 		},
+		{
+			input:         "image*.jpg,",
+			wantLen:       1,
+			shouldMatch:   []string{"image123.jpg"},
+			shouldntMatch: []string{"photo.jpg"},
+		},
+		{
+			input:         ",image*.jpg",
+			wantLen:       1,
+			shouldMatch:   []string{"image123.jpg"},
+			shouldntMatch: []string{"photo.jpg"},
+		},
+		{input: "*.jpg, ,*.png", wantLen: 2},
 	}
 
 	for _, tt := range tests {
