@@ -13,6 +13,14 @@
 - OpenTelemetry logs exporter now exports logs in OpenTelemetry Log Data Model format instead of formatted strings.
 - (pro) Improved advanced smart crop.
 
+## [4.0.28] - 2026-12-21
+### Fixed
+- Fixed SVG sanitizer bypasses via SMIL `attributeName` (character references, `on*` targets).
+- Fixed memory exhaustion via source images with a large number of bands (channels). Images with more than 5 bands are now rejected.
+
+### Changed
+- Updated dependencies.
+
 ## [4.0.27] - 2026-12-09
 ### Fixed
 - Fixed the private address guard not detecting IPv4 addresses embedded in the RFC 8215 NAT64 local-use prefix (`64:ff9b:1::/48`). All RFC 6052 embedding layouts are now checked.

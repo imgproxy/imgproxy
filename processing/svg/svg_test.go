@@ -60,7 +60,7 @@ func (s *SvgTestSuite) TestSanitize() {
 	s.compare(expected, actual)
 }
 
-func (s *SvgTestSuite) TestSanitizeAnimation() { //nolint:dupl
+func (s *SvgTestSuite) TestSanitizeAnimation() {
 	config := svg.NewDefaultConfig()
 	svgProc := svg.New(&config)
 
@@ -85,6 +85,51 @@ func (s *SvgTestSuite) TestSanitizeAnimation() { //nolint:dupl
 			expected: `<svg><a href="#"/></svg>`,
 		},
 		{
+			name:     "hex char ref",
+			in:       `<svg><a href="#"><animate attributeName="&#x68;ref" to="javascript:alert(1)"/></a></svg>`,
+			expected: `<svg><a href="#"/></svg>`,
+		},
+		{
+			name:     "decimal char ref",
+			in:       `<svg><a href="#"><animate attributeName="&#104;ref" to="javascript:alert(1)"/></a></svg>`,
+			expected: `<svg><a href="#"/></svg>`,
+		},
+		{
+			name:     "char ref in namespaced name",
+			in:       `<svg><a href="#"><animate attributeName="xlink:&#x68;ref" to="javascript:alert(1)"/></a></svg>`,
+			expected: `<svg><a href="#"/></svg>`,
+		},
+		{
+			name:     "set with uppercase char ref",
+			in:       `<svg><a href="#"><set attributeName="&#x48;REF" to="javascript:alert(1)"/></a></svg>`,
+			expected: `<svg><a href="#"/></svg>`,
+		},
+		{
+			name:     "animate onclick",
+			in:       `<svg><rect><animate attributeName="onclick" to="alert(1)"/></rect></svg>`,
+			expected: `<svg><rect/></svg>`,
+		},
+		{
+			name:     "set onload",
+			in:       `<svg><rect><set attributeName="onload" to="alert(1)"/></rect></svg>`,
+			expected: `<svg><rect/></svg>`,
+		},
+		{
+			name:     "event attr with char ref",
+			in:       `<svg><rect><animate attributeName="&#111;nclick" to="alert(1)"/></rect></svg>`,
+			expected: `<svg><rect/></svg>`,
+		},
+		{
+			name:     "event attr with uppercase char ref",
+			in:       `<svg><rect><set attributeName="&#x4F;NCLICK" to="alert(1)"/></rect></svg>`,
+			expected: `<svg><rect/></svg>`,
+		},
+		{
+			name:     "event attr with prefix",
+			in:       `<svg><rect><animate attributeName="xlink:onclick" to="alert(1)"/></rect></svg>`,
+			expected: `<svg><rect/></svg>`,
+		},
+		{
 			name:     "other attribute kept",
 			in:       `<svg><rect><animate attributeName="opacity" to="0"/></rect></svg>`,
 			expected: `<svg><rect><animate attributeName="opacity" to="0"/></rect></svg>`,
@@ -103,7 +148,7 @@ func (s *SvgTestSuite) TestSanitizeAnimation() { //nolint:dupl
 	}
 }
 
-func (s *SvgTestSuite) TestSanitizeEventAttrs() { //nolint:dupl
+func (s *SvgTestSuite) TestSanitizeEventAttrs() {
 	config := svg.NewDefaultConfig()
 	svgProc := svg.New(&config)
 

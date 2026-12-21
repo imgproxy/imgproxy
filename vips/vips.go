@@ -235,6 +235,10 @@ func (img *Image) Height() int {
 	return int(img.VipsImage.Ysize)
 }
 
+func (img *Image) Bands() int {
+	return int(img.VipsImage.Bands)
+}
+
 func (img *Image) PageHeight() int {
 	return int(C.vips_image_get_page_height(img.VipsImage))
 }

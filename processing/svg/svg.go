@@ -3,6 +3,7 @@ package svg
 import (
 	"bytes"
 	"errors"
+	"html"
 	"strings"
 	"sync"
 
@@ -180,7 +181,8 @@ func isEventAttr(name string) bool {
 }
 
 // isUnsafeAnimation reports whether el is a SMIL animation element that targets
-// a link attribute (href, src). The animated value is not inspected.
+// a link attribute (href, src) or an event handler attribute (on*).
+// The animated value is not inspected.
 func isUnsafeAnimation(el *xmlparser.Node) bool {
 	tagName := el.Name.Local()
 	if tagName != "animate" && tagName != "set" {
@@ -192,7 +194,14 @@ func isUnsafeAnimation(el *xmlparser.Node) bool {
 		return false
 	}
 
-	local := xmlparser.Name(strings.TrimSpace(target)).Local()
+	// The parser keeps attribute values verbatim, but consumers decode
+	// character references (e.g. "&#x68;ref" -> "href"), so decode before comparing.
+	target = strings.TrimSpace(html.UnescapeString(target))
+	local := xmlparser.Name(target).Local()
+	if isEventAttr(local) {
+		return true
+	}
+
 	_, unsafe := animationTargetAttrs[strings.ToLower(local)]
 
 	return unsafe

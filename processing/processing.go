@@ -194,7 +194,7 @@ func (p *Processor) checkImageSize(
 		return width, height, nil
 	}
 
-	err := p.securityChecker.CheckDimensions(po.Options, width, height, frames)
+	err := p.securityChecker.CheckDimensions(po.Options, width, height, frames, img.Bands())
 
 	return width, height, err
 }

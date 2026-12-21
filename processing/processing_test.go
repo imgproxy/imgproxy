@@ -824,6 +824,20 @@ func (s *ProcessingTestSuite) TestImageResolutionTooLarge() {
 	)
 }
 
+func (s *ProcessingTestSuite) TestImageTooManyBands() {
+	resp := s.GET("/unsafe/plain/local:///tiff-6-bands.tif@png")
+	defer resp.Body.Close()
+
+	s.Require().Equal(422, resp.StatusCode)
+}
+
+func (s *ProcessingTestSuite) TestImageMaxBandsAllowed() {
+	resp := s.GET("/unsafe/plain/local:///tiff-5-bands.tif@png")
+	defer resp.Body.Close()
+
+	s.Require().Equal(200, resp.StatusCode)
+}
+
 func TestProcessing(t *testing.T) {
 	suite.Run(t, new(ProcessingTestSuite))
 }

@@ -49,8 +49,15 @@ func (s *Checker) MaxResultDimension(o *options.Options) int {
 	return o.GetInt(keys.MaxResultDimension, s.config.MaxResultDimension)
 }
 
+// MaxSrcBands is the maximum allowed number of source image bands (CMYK + alpha)
+const MaxSrcBands = 5
+
 // CheckDimensions checks if the given dimensions are within the allowed limits
-func (s *Checker) CheckDimensions(o *options.Options, width, height, frames int) error {
+func (s *Checker) CheckDimensions(o *options.Options, width, height, frames, bands int) error {
+	if bands > MaxSrcBands {
+		return newImageResolutionError("Source image has too many bands")
+	}
+
 	frames = max(frames, 1)
 
 	maxFrameRes := s.MaxAnimationFrameResolution(o)
