@@ -74,6 +74,10 @@ var (
 	xmlAttrs   = newSet([]string{"space", "id", "lang"})
 )
 
+// deniedAttrs are removed from all elements regardless of the allowlist:
+// they run script or hijack forms of the page the SVG is inlined into.
+var deniedAttrs = newSet([]string{"formaction", "srcdoc"})
+
 // unsafeEndTags are the elements whose closing tag in an attribute value can
 // break out of the surrounding markup when the document is re-parsed.
 var unsafeEndTags = strings.Fields(

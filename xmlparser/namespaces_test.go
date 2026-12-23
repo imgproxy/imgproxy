@@ -85,3 +85,25 @@ func TestNamespaceInjectedByEntityInheritsBindings(t *testing.T) {
 	require.Equal(t, "rect", rect.Name.String())
 	require.Equal(t, testXHTMLNS, rect.NSURI)
 }
+
+// TestNamespaceShadowedInNestedScopes checks prefixes that are resolved through
+// several levels of declarations
+func TestNamespaceShadowedInNestedScopes(t *testing.T) {
+	doc := parseNS(t, `<a xmlns:p="one" xmlns:q="q"><b xmlns:p="two"><c xmlns:p=""><p:d/><q:e/></c><p:f/></b><p:g/></a>`)
+
+	ns := map[string]string{}
+
+	var walk func(n *xmlparser.Node)
+	walk = func(n *xmlparser.Node) {
+		for c := range n.ChildNodes() {
+			ns[c.Name.Local()] = c.NSURI
+			walk(c)
+		}
+	}
+	walk(&doc.Node)
+
+	require.Empty(t, ns["d"])        // undeclared by xmlns:p=""
+	require.Equal(t, "q", ns["e"])   // inherited through two levels
+	require.Equal(t, "two", ns["f"]) // redeclared on the parent
+	require.Equal(t, "one", ns["g"]) // siblings are not affected
+}

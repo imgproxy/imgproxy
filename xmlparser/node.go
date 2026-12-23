@@ -19,7 +19,7 @@ type Node struct {
 
 	// bindings is the xmlns bindings in effect for this node's children
 	// (the parent's bindings plus this node's own xmlns declarations)
-	bindings nsBindings
+	bindings *nsBindings
 }
 
 // FilterChildren removes all child nodes that do not satisfy the given predicate function.

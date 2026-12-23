@@ -32,7 +32,7 @@ var (
 	targetXML = []byte("xml")
 )
 
-var encodingRE = regexp.MustCompile(`(?s)^(.*encoding=)("[^"]+?"|'[^']+?')(.*)$`)
+var encodingRE = regexp.MustCompile(`(?s)^(.*encoding\s*=\s*)("[^"]+?"|'[^']+?')(.*)$`)
 
 type Decoder struct {
 	r   *bufio.Reader

@@ -1,7 +1,6 @@
 package svg
 
 import (
-	"html"
 	"regexp"
 	"strings"
 
@@ -30,7 +29,7 @@ var schemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 // and spaces. Without this, "java&#9;script:" would look like a relative
 // reference while browsers treat it as "javascript:".
 func normalizeHref(value string) string {
-	decoded := html.UnescapeString(value)
+	decoded := xmlparser.DecodeCharRefs(value)
 
 	// Remove control characters from the contents string.
 	// By WHATWG URL spec, only tab, and cr/lf are removed.
@@ -77,27 +76,42 @@ const (
 	// hrefRuleFragment allows only same-document references (<use>), since it
 	// can import external/data content by reference.
 	hrefRuleFragment
-	// hrefRuleImage allows data: URIs in addition to the default (<image>),
-	// since it commonly embeds raster/vector data that way.
+	// hrefRuleImage allows data: URIs in addition to the default (<image>, <img>,
+	// ...), since they commonly embed raster/vector data that way.
 	hrefRuleImage
 )
+
+// mediaTags lists elements that only display their URL as an image or media.
+var mediaTags = newSet([]string{"image", "img", "picture", "source", "video", "audio"})
+
+// urlAttrs lists unprefixed attributes, other than href, that hold a URL.
+var urlAttrs = newSet([]string{"src", "data", "poster", "background", "action"})
 
 // hrefRuleFor returns the href policy for the element name.
 func hrefRuleFor(tagName string) hrefRule {
 	switch {
 	case strings.EqualFold(tagName, "use"):
 		return hrefRuleFragment
-	case strings.EqualFold(tagName, "image"):
+	case inSet(mediaTags, tagName):
 		return hrefRuleImage
 	default:
 		return hrefRuleDefault
 	}
 }
 
-// isAllowedHref reports whether the attribute is not an href, or is one with a
-// value permitted by the rule.
+// isURLAttr reports whether the attribute is href (with any prefix) or another
+// attribute that holds a URL. Matching is case-insensitive: XML names are
+// case-sensitive, but HTML parsers lowercase them when the SVG is inlined.
+func isURLAttr(name xmlparser.Name) bool {
+	prefix, local := name.Split()
+
+	return strings.EqualFold(local, href) || (prefix == "" && inSet(urlAttrs, local))
+}
+
+// isAllowedHref reports whether the attribute doesn't hold a URL, or holds one
+// permitted by the rule.
 func isAllowedHref(attr *xmlparser.Attribute, rule hrefRule) bool {
-	if attr.Name.Local() != href {
+	if !isURLAttr(attr.Name) {
 		return true
 	}
 

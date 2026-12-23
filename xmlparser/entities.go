@@ -2,12 +2,14 @@ package xmlparser
 
 import (
 	"bytes"
+	"html"
 	"regexp"
 	"strings"
 )
 
 var entityDeclRe = regexp.MustCompile(`<!ENTITY\s+(\S+)\s+("[^"]+"|'[^']+')\s*>`)
 var entityCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+var numericCharRefRe = regexp.MustCompile(`&#([0-9]+|[xX][0-9a-fA-F]+);?`)
 
 // ParseEntityMap searches for a DOCTYPE directive in the given nodes
 // and extracts entity declarations into a map.
@@ -120,4 +122,15 @@ func replaceEntities[T string | []byte](
 	replaced = append(replaced, data...)
 
 	return T(replaced)
+}
+
+// DecodeCharRefs decodes character references in an attribute value the way
+// browsers do. Unlike [html.UnescapeString], it always decodes numeric references
+// without the trailing semicolon: the former skips single-digit ones ("&#9").
+func DecodeCharRefs(s string) string {
+	if strings.IndexByte(s, '&') < 0 {
+		return s
+	}
+
+	return html.UnescapeString(numericCharRefRe.ReplaceAllString(s, "&#$1;"))
 }

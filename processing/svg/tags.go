@@ -41,9 +41,16 @@ var defaultTagSet = newSet(defaultTags)
 // deniedTags are removed with their subtree whatever namespace they are in,
 // unless the user explicitly allows them via IMGPROXY_SANITIZE_SVG_ALLOWED_TAGS.
 var deniedTags = map[string]struct{}{
-	"script": {},
-	"iframe": {},
-	"form":   {},
-	"object": {},
-	"embed":  {},
+	"script":   {},
+	"iframe":   {},
+	"frame":    {},
+	"frameset": {},
+	"portal":   {},
+	"form":     {},
+	"object":   {},
+	"embed":    {},
+	"applet":   {},
+	"meta":     {},
+	"base":     {},
+	"link":     {},
 }

@@ -1,9 +1,6 @@
 package xmlparser
 
-import (
-	"maps"
-	"strings"
-)
+import "strings"
 
 const (
 	// NamespaceXML is the namespace bound to the predefined `xml` prefix.
@@ -13,98 +10,109 @@ const (
 	namespaceXMLNS = "http://www.w3.org/2000/xmlns/"
 )
 
-// nsBindings holds the xmlns bindings in effect at a point in the tree: the
-// default namespace (xmlns="...") and the prefixes (xmlns:p="...") declared
-// on the current element or any of its ancestors.
-//
-// An element or attribute name carries only a prefix (or nothing), while the
-// URI it stands for is declared on the element itself or on an ancestor. The
-// parser passes nsBindings down the tree, so each node can be resolved to its
-// namespace URI without looking at its parents.
-//
-// It is immutable: with returns new bindings and never modifies the receiver.
+// nsBindings holds the xmlns declarations of a single element and links to
+// the enclosing ones. Inherited prefixes are not copied: that would take
+// quadratic memory. It is immutable; nil means nothing is declared.
 type nsBindings struct {
-	// defaultNS is the namespace of unprefixed elements ("" if none).
-	// Unprefixed attributes never use it.
-	defaultNS string
-	// prefixes maps prefixes to namespace URIs.
-	prefixes map[string]string
+	parent    *nsBindings
+	depth     int               // always greater than the parent's one
+	defaultNS string            // effective default namespace, own or inherited
+	prefixes  map[string]string // prefixes declared on this element only
 }
 
-// with returns the bindings for an element with the given attributes:
-// the receiver plus the xmlns declarations found in attrs.
-func (s nsBindings) with(attrs *Attributes) nsBindings {
-	next := s
-	copied := false
+// with returns the receiver extended with the xmlns declarations from attrs,
+// or the receiver itself if there is nothing new.
+func (s *nsBindings) with(attrs *Attributes) *nsBindings {
+	var (
+		inheritedNS string
+		depth       int
+		prefixes    map[string]string
+	)
+
+	if s != nil {
+		inheritedNS = s.defaultNS
+		depth = s.depth + 1
+	}
+
+	defaultNS := inheritedNS
 
 	for attr := range attrs.Iter() {
 		prefix, local := attr.Name.Split()
 
 		switch {
 		case prefix == "" && local == "xmlns":
-			next.defaultNS = strings.TrimSpace(attr.Value)
+			defaultNS = strings.TrimSpace(DecodeCharRefs(attr.Value))
 		case prefix == "xmlns":
-			uri := strings.TrimSpace(attr.Value)
+			uri := strings.TrimSpace(DecodeCharRefs(attr.Value))
 
-			// Generators often redeclare the same prefix on nested elements;
-			// that changes nothing, so don't copy the map for it.
-			if next.prefixes[local] == uri {
+			// Skip redundant redeclarations
+			if s.lookup(local) == uri {
 				continue
 			}
 
-			if !copied {
-				// maps.Clone returns nil for a nil map
-				next.prefixes = maps.Clone(s.prefixes)
-				if next.prefixes == nil {
-					next.prefixes = make(map[string]string)
-				}
-
-				copied = true
+			if prefixes == nil {
+				prefixes = make(map[string]string)
 			}
 
-			next.prefixes[local] = uri
+			prefixes[local] = uri
 		}
 	}
 
-	return next
+	if prefixes == nil && defaultNS == inheritedNS {
+		return s
+	}
+
+	return &nsBindings{parent: s, depth: depth, defaultNS: defaultNS, prefixes: prefixes}
 }
 
 // elementNS returns the namespace of an element ("" if none or unresolved).
-func (s nsBindings) elementNS(name Name) string {
+func (s *nsBindings) elementNS(name Name) string {
 	prefix := name.Space()
 
-	if prefix == "" {
-		return s.defaultNS
+	if prefix != "" {
+		return s.lookup(prefix)
 	}
 
-	return s.lookup(prefix)
+	if s == nil {
+		return ""
+	}
+
+	return s.defaultNS
 }
 
 // attrNS returns the namespace of an attribute.
 // Unprefixed attributes have no namespace.
-func (s nsBindings) attrNS(name Name) string {
+func (s *nsBindings) attrNS(name Name) string {
 	prefix := name.Space()
 
-	if prefix == "" {
-		if name == "xmlns" {
-			return namespaceXMLNS
-		}
-
-		return ""
+	if name == "xmlns" || prefix == "xmlns" {
+		return namespaceXMLNS
 	}
 
-	if prefix == "xmlns" {
-		return namespaceXMLNS
+	if prefix == "" {
+		return ""
 	}
 
 	return s.lookup(prefix)
 }
 
 // lookup returns the namespace bound to the prefix ("" if unresolved).
-func (s nsBindings) lookup(prefix string) string {
+func (s *nsBindings) lookup(prefix string) string {
 	if prefix == "xml" {
 		return NamespaceXML
 	}
 
-	return s.prefixes[prefix]
+	for b := s; b != nil; b = b.parent {
+		// An empty URI hides the inherited one
+		if uri, ok := b.prefixes[prefix]; ok {
+			return uri
+		}
+
+		// Should never happen: protects from an infinite loop if the chain is cyclic
+		if b.parent != nil && b.parent.depth >= b.depth {
+			return ""
+		}
+	}
+
+	return ""
 }
