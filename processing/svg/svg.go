@@ -51,13 +51,12 @@ func New(config *Config) *Processor {
 		attrs:  defaultAttrSet,
 	}
 
-	// Invalid entries are rejected by Config.Validate before we get here
-	if len(config.Tags) > 0 {
-		p.tags, _ = applyListOverrides(defaultTags, config.Tags)
+	if len(config.AllowedTags) > 0 {
+		p.tags = applyListOverrides(defaultTags, config.AllowedTags)
 	}
 
-	if len(config.Attrs) > 0 {
-		p.attrs, _ = applyListOverrides(defaultAttrs, config.Attrs)
+	if len(config.AllowedAttrs) > 0 {
+		p.attrs = applyListOverrides(defaultAttrs, config.AllowedAttrs)
 	}
 
 	return p
@@ -108,9 +107,7 @@ func (p *Processor) sanitize(data imagedata.ImageData) (imagedata.ImageData, err
 	})
 
 	// Sanitize the document's children
-	doc.FilterChildNodes(func(el *xmlparser.Node) bool {
-		return p.sanitizeElement(el)
-	})
+	doc.FilterChildNodes(p.sanitizeElement)
 
 	buf, ok := pool.Get().(*bytes.Buffer)
 	if !ok {
@@ -174,9 +171,7 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 	})
 
 	// Recurse into children
-	el.FilterChildNodes(func(child *xmlparser.Node) bool {
-		return p.sanitizeElement(child)
-	})
+	el.FilterChildNodes(p.sanitizeElement)
 
 	// Keep this element
 	return true

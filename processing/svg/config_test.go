@@ -9,29 +9,29 @@ import (
 )
 
 func TestLoadConfigFromEnvLists(t *testing.T) {
-	t.Setenv("IMGPROXY_SANITIZE_SVG_TAGS", "+foo, -circle ,bar")
-	t.Setenv("IMGPROXY_SANITIZE_SVG_ATTRS", "-fill,+data-x")
+	t.Setenv("IMGPROXY_SANITIZE_SVG_ALLOWED_TAGS", "+foo, -circle ,bar")
+	t.Setenv("IMGPROXY_SANITIZE_SVG_ALLOWED_ATTRS", "-fill,+data-x")
 
 	c, err := svg.LoadConfigFromEnv(nil)
 	require.NoError(t, err)
 
-	require.Equal(t, []string{"+foo", "-circle", "bar"}, c.Tags)
-	require.Equal(t, []string{"-fill", "+data-x"}, c.Attrs)
+	require.Equal(t, []string{"+foo", "-circle", "bar"}, c.AllowedTags)
+	require.Equal(t, []string{"-fill", "+data-x"}, c.AllowedAttrs)
 	require.NoError(t, c.Validate())
 }
 
 func TestConfigValidateSignWithoutName(t *testing.T) {
 	c := svg.NewDefaultConfig()
-	c.Tags = []string{"+"}
+	c.AllowedTags = []string{"+"}
 	require.Error(t, c.Validate())
 
 	c = svg.NewDefaultConfig()
-	c.Attrs = []string{"-fill", "-"}
+	c.AllowedAttrs = []string{"-fill", "-"}
 	require.Error(t, c.Validate())
 }
 
 func TestConfigValidateDeniedTag(t *testing.T) {
 	c := svg.NewDefaultConfig()
-	c.Tags = []string{"+script"}
+	c.AllowedTags = []string{"+script"}
 	require.NoError(t, c.Validate())
 }

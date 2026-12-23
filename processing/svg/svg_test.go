@@ -318,8 +318,8 @@ func (s *SvgTestSuite) TestSanitizeLists() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			config := svg.NewDefaultConfig()
-			config.Tags = tt.tags
-			config.Attrs = tt.attrs
+			config.AllowedTags = tt.tags
+			config.AllowedAttrs = tt.attrs
 			s.Require().NoError(config.Validate())
 
 			svgProc := svg.New(&config)

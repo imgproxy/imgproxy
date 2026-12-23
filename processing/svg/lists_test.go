@@ -31,22 +31,20 @@ func TestApplyListOverrides(t *testing.T) {
 		{"add then remove", []string{"+circle", "-circle"}, []string{"g", "rect", "svg"}, false},
 		{"case insensitive", []string{"+LinearGradient", "-RECT"}, []string{"circle", "g", "lineargradient", "svg"}, false},
 		{"whitespace", []string{" + path ", " - g "}, []string{"circle", "path", "rect", "svg"}, false},
-		{"bare plus", []string{"+", "+path"}, nil, true},
-		{"bare minus", []string{"-", "-g"}, nil, true},
+		{"bare plus ignored", []string{"+", "+path"}, []string{"circle", "g", "path", "rect", "svg"}, true},
+		{"bare minus ignored", []string{"-", "-g"}, []string{"circle", "rect", "svg"}, true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			set, err := svg.ApplyListOverrides(defaults, tt.entries)
-
+			err := svg.ValidateListOverrides(tt.entries)
 			if tt.invalid {
 				require.Error(t, err)
-				require.Nil(t, set)
-
-				return
+			} else {
+				require.NoError(t, err)
 			}
 
-			require.NoError(t, err)
+			set := svg.ApplyListOverrides(defaults, tt.entries)
 
 			actual := make([]string, 0, len(set))
 			for name := range set {

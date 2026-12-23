@@ -12,6 +12,7 @@
 ### Changed
 - OpenTelemetry logs exporter now exports logs in OpenTelemetry Log Data Model format instead of formatted strings.
 - (pro) Improved advanced smart crop.
+- SVG sanitizer now uses allowlists of tags and attributes instead of removing only known unsafe ones.
 
 ## [4.0.28] - 2026-12-21
 ### Fixed

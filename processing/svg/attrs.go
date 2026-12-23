@@ -145,28 +145,13 @@ func isDataOrAriaAttr(name string) bool {
 	return hasPrefixFold(name, "data-") || hasPrefixFold(name, "aria-")
 }
 
-// hasPrefixFold reports whether s starts with the lowercase ASCII prefix,
-// ignoring ASCII case.
+// hasPrefixFold reports whether s starts with the ASCII prefix, ignoring case.
 func hasPrefixFold(s, prefix string) bool {
 	if len(s) < len(prefix) {
 		return false
 	}
 
-	for i := range len(prefix) {
-		if lowerASCII(s[i]) != prefix[i] {
-			return false
-		}
-	}
-
-	return true
-}
-
-func lowerASCII(c byte) byte {
-	if 'A' <= c && c <= 'Z' {
-		return c + 'a' - 'A'
-	}
-
-	return c
+	return strings.EqualFold(s[:len(prefix)], prefix)
 }
 
 func newSet(names []string) map[string]struct{} {
