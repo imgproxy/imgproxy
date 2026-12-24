@@ -82,52 +82,26 @@ var (
 // they run script or hijack forms of the page the SVG is inlined into.
 var deniedAttrs = collections.NewFoldedStringSet("formaction", "srcdoc")
 
-// unsafeEndTags are the elements whose closing tag in an attribute value can
-// break out of the surrounding markup when the document is re-parsed.
-var unsafeEndTags = strings.Fields(
+// rawTextTags are the elements whose contents HTML parsers treat as text up to
+// the closing tag, wherever it is: even in an attribute value or a comment.
+var rawTextTags = strings.Fields(
 	"style script title xmp textarea noscript iframe noembed noframes",
 )
 
-// hasUnsafeValue reports whether an attribute value can break out of the
-// surrounding markup when the document is re-parsed: it closes a comment or
-// CDATA section ("-->", "--!>", "]>") or contains a closing raw-text tag
-// ("</script", "</style", ...). Taken from DOMPurify's SAFE_FOR_XML check.
-//
-// For example, `x--><script>alert(1)</script>` or `</style><script>...` as an
-// attribute value would terminate the surrounding comment or raw-text element
-// and start live markup.
-//
-// Most values (paths, colors, base64 data) contain neither '>' nor '<', so
-// they cost two IndexByte calls.
-func hasUnsafeValue(value string) bool {
-	for offset := 0; offset < len(value); {
-		i := strings.IndexByte(value[offset:], '>')
-		if i < 0 {
-			break
-		}
-
-		end := offset + i
-		before := value[:end]
-
-		if strings.HasSuffix(before, "]") ||
-			strings.HasSuffix(before, "--") ||
-			strings.HasSuffix(before, "--!") {
-			return true
-		}
-
-		offset = end + 1
-	}
-
-	for offset := 0; offset < len(value); {
-		i := strings.Index(value[offset:], "</")
+// hasRawTextEndTag reports whether s contains a closing raw-text tag
+// ("</script", "</style", ...). For example, `</style><script>...` in
+// an attribute value inside an HTML <style> would start live markup.
+func hasRawTextEndTag(s string) bool {
+	for offset := 0; offset < len(s); {
+		i := strings.Index(s[offset:], "</")
 		if i < 0 {
 			break
 		}
 
 		start := offset + i + 2
 
-		for _, tag := range unsafeEndTags {
-			if hasPrefixFold(value[start:], tag) {
+		for _, tag := range rawTextTags {
+			if hasPrefixFold(s[start:], tag) {
 				return true
 			}
 		}

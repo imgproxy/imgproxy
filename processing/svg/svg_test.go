@@ -287,7 +287,7 @@ func (s *SvgTestSuite) TestSanitizeLists() {
 		},
 		{
 			name:     "unsafe attribute value dropped",
-			in:       `<svg><rect id="x-->y" width="1"/></svg>`,
+			in:       `<svg><rect id="x</style>y" width="1"/></svg>`,
 			expected: `<svg><rect width="1"/></svg>`,
 		},
 		{
@@ -790,7 +790,7 @@ func (s *SvgTestSuite) TestSanitizeCData() {
 	s.Require().NoError(err)
 
 	expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
-		`<?xml version="1.0"?><svg><style>g &gt; a { content: "&lt;&amp;" }</style></svg>`,
+		`<?xml version="1.0"?><svg><!-- x --><style>g &gt; a { content: "&lt;&amp;" }</style></svg>`,
 	))
 	s.compare(expected, actual)
 }

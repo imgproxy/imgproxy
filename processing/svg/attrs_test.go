@@ -8,7 +8,7 @@ import (
 	"github.com/imgproxy/imgproxy/v4/processing/svg"
 )
 
-func TestHasUnsafeValue(t *testing.T) {
+func TestHasRawTextEndTag(t *testing.T) {
 	tests := []struct {
 		name     string
 		value    string
@@ -22,9 +22,7 @@ func TestHasUnsafeValue(t *testing.T) {
 		{"lone gt", "a > b", false},
 		{"trailing close", "abc</", false},
 		{"safe end tag", "</g>", false},
-		{"comment close", "x-->y", true},
-		{"bang comment close", "x--!>y", true},
-		{"cdata close", "x]>y", true},
+		{"comment close", "x-->y", false},
 		{"script end", "</script>", true},
 		{"style end upper", "</STYLE", true},
 		{"title end", "a</title>", true},
@@ -33,7 +31,7 @@ func TestHasUnsafeValue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.expected, svg.HasUnsafeValue(tt.value))
+			require.Equal(t, tt.expected, svg.HasRawTextEndTag(tt.value))
 		})
 	}
 }

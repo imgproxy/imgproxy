@@ -6,5 +6,5 @@ var (
 	IsSafeHref            = isSafeHref
 	ApplyListOverrides    = applyListOverrides
 	ValidateListOverrides = validateListOverrides
-	HasUnsafeValue        = hasUnsafeValue
+	HasRawTextEndTag      = hasRawTextEndTag
 )

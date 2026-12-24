@@ -78,7 +78,7 @@ func (p *Processor) Process(o *options.Options, data imagedata.ImageData) (image
 
 // sanitize sanitizes the SVG data.
 // It keeps only allowlisted elements and attributes and strips everything that
-// can run script, including comments and processing instructions.
+// can run script, including processing instructions and unsafe comments.
 // When no transformation is needed, it returns a Ref() of the input so the
 // caller always gets independent ownership.
 func (p *Processor) sanitize(data imagedata.ImageData) (imagedata.ImageData, error) {
@@ -155,14 +155,26 @@ func (p *Processor) sanitizeToken(token xmlparser.Token) bool {
 
 		return true
 
+	case *xmlparser.Comment:
+		return !isUnsafeComment(string(t.Data))
+
 	default:
-		// Comments and processing instructions: HTML parsers end them earlier than
-		// XML ones, so they can hide markup. <?xml-stylesheet?> can also run XSLT.
+		// Processing instructions: HTML parsers end them earlier than XML ones,
+		// so they can hide markup. <?xml-stylesheet?> can also run XSLT.
 		//
 		// DOCTYPE: entities are already expanded, so it is no longer needed.
 		// Strip it to prevent various attacks like "Billion laughs".
 		return false
 	}
+}
+
+// isUnsafeComment reports whether HTML parsers end the comment earlier than XML
+// ones, so it can hide markup: "<!-->", "<!--->", or "</style>" inside an HTML <style>.
+// The parser already rejects comments with "--" inside.
+func isUnsafeComment(data string) bool {
+	return strings.HasPrefix(data, ">") ||
+		strings.HasPrefix(data, "->") ||
+		hasRawTextEndTag(data)
 }
 
 // sanitizeElement sanitizes a single SVG element.
@@ -239,7 +251,7 @@ func (p *Processor) isAllowedAttr(attr *xmlparser.Attribute, isSVG bool) bool {
 		}
 	}
 
-	return allowed && !hasUnsafeValue(attr.Value)
+	return allowed && !hasRawTextEndTag(attr.Value)
 }
 
 // isUnsafeAnimation reports whether el is a SMIL animation element that targets
