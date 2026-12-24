@@ -3,6 +3,8 @@ package svg
 import (
 	"fmt"
 	"strings"
+
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
 )
 
 // validateListOverrides checks the user's allowlist entries without building
@@ -32,7 +34,7 @@ func validateListOverrides(entries []string) error {
 //
 // Names are case-insensitive. Empty entries and entries that are only
 // a sign ("+" or "-") are ignored; validateListOverrides reports the latter.
-func applyListOverrides(defaults, entries []string) map[string]struct{} {
+func applyListOverrides(defaults, entries []string) collections.FoldedStringSet {
 	var (
 		bare []string
 		// name -> true to add, false to remove. The last entry for a name wins.
@@ -58,19 +60,18 @@ func applyListOverrides(defaults, entries []string) map[string]struct{} {
 		modifiers[name] = entry[0] == '+'
 	}
 
-	var set map[string]struct{}
+	base := defaults
 	if len(bare) > 0 {
-		set = newSet(bare)
-	} else {
-		// Defaults are already lowercase
-		set = newSet(defaults)
+		base = bare
 	}
+
+	set := collections.NewFoldedStringSet(base...)
 
 	for name, add := range modifiers {
 		if add {
-			set[name] = struct{}{}
+			set.Add(name)
 		} else {
-			delete(set, name)
+			set.Remove(name)
 		}
 	}
 

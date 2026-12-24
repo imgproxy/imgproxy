@@ -3,6 +3,7 @@ package svg_test
 import (
 	"testing"
 
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
 	"github.com/imgproxy/imgproxy/v4/processing/svg"
 	"github.com/stretchr/testify/require"
 )
@@ -11,7 +12,7 @@ func TestIsSafeHref(t *testing.T) {
 	tests := []struct {
 		name     string
 		value    string
-		schemes  map[string]struct{}
+		schemes  collections.FoldedStringSet
 		expected bool
 	}{
 		{"empty", "", svg.HrefSchemes, true},

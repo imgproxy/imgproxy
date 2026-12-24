@@ -615,12 +615,6 @@ func (s *SvgTestSuite) TestSanitizeMaliciousPayloads() {
 				`<a href="jav&#9ascript:alert(document.cookie)"><rect width="10" height="10"/></a></svg>`,
 			forbidden: []string{"ascript:"},
 		},
-		{
-			name: "comment closed with bang",
-			in: `<svg xmlns="http://www.w3.org/2000/svg">` +
-				`<!-- --!><script>alert(1)</script> --><rect width="10" height="10"/></svg>`,
-			forbidden: []string{"--!>", "<script"},
-		},
 	}
 
 	config := svg.NewDefaultConfig()
@@ -718,10 +712,15 @@ func (s *SvgTestSuite) TestSanitizeInlined() {
 		in   string
 	}{
 		{"abruptly closed comment", `<svg><!-->` + payload + `--><rect/></svg>`},
-		{"comment closed with bang", `<svg><!-- --!>` + payload + `--><rect/></svg>`},
+		{"abruptly closed comment with a dash", `<svg><!--->` + payload + `--><rect/></svg>`},
 		{"comment outside of the root", `<!-->` + payload + `--><svg><rect/></svg>`},
 		{"processing instruction", `<svg><?x >` + payload + `?><rect/></svg>`},
 		{"xml declaration", `<?xml >` + payload + `?><svg><rect/></svg>`},
+		{
+			"comment inside an HTML style",
+			`<svg><foreignObject><style xmlns="http://www.w3.org/1999/xhtml">a{}<!-- </style>` + payload +
+				` --></style></foreignObject><rect/></svg>`,
+		},
 		{
 			"CDATA inside an HTML element",
 			`<svg><foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><![CDATA[>` + payload +
@@ -765,6 +764,18 @@ func (s *SvgTestSuite) TestSanitizeInlined() {
 			s.Require().True(hasRect)
 		})
 	}
+}
+
+// TestSanitizeInvalidComment checks that a comment HTML parsers end at "--!>" is rejected
+func (s *SvgTestSuite) TestSanitizeInvalidComment() {
+	config := svg.NewDefaultConfig()
+	svgProc := svg.New(&config)
+
+	in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
+		`<svg><!-- --!><script>alert(1)</script> --><rect/></svg>`,
+	))
+	_, err := svgProc.Process(options.New(), in)
+	s.Require().ErrorAs(err, new(svg.SanitizeError))
 }
 
 // TestSanitizeCData checks that CDATA is converted to the equivalent plain text

@@ -41,9 +41,9 @@ func (s *nsBindings) with(attrs *Attributes) *nsBindings {
 
 		switch {
 		case prefix == "" && local == "xmlns":
-			defaultNS = strings.TrimSpace(DecodeCharRefs(attr.Value))
+			defaultNS = strings.TrimSpace(UnescapeString(attr.Value))
 		case prefix == "xmlns":
-			uri := strings.TrimSpace(DecodeCharRefs(attr.Value))
+			uri := strings.TrimSpace(UnescapeString(attr.Value))
 
 			// Skip redundant redeclarations
 			if s.lookup(local) == uri {

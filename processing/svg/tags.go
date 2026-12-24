@@ -1,5 +1,7 @@
 package svg
 
+import "github.com/imgproxy/imgproxy/v4/internal/collections"
+
 // defaultTags lists SVG-namespace elements that survive sanitization.
 // Names are lowercase: matching is case-insensitive.
 //
@@ -36,21 +38,11 @@ var defaultTags = []string{
 }
 
 // defaultTagSet is defaultTags as a set.
-var defaultTagSet = newSet(defaultTags)
+var defaultTagSet = collections.NewFoldedStringSet(defaultTags...)
 
 // deniedTags are removed with their subtree whatever namespace they are in,
 // unless the user explicitly allows them via IMGPROXY_SANITIZE_SVG_ALLOWED_TAGS.
-var deniedTags = map[string]struct{}{
-	"script":   {},
-	"iframe":   {},
-	"frame":    {},
-	"frameset": {},
-	"portal":   {},
-	"form":     {},
-	"object":   {},
-	"embed":    {},
-	"applet":   {},
-	"meta":     {},
-	"base":     {},
-	"link":     {},
-}
+var deniedTags = collections.NewFoldedStringSet(
+	"script", "iframe", "frame", "frameset", "portal", "form",
+	"object", "embed", "applet", "meta", "base", "link",
+)

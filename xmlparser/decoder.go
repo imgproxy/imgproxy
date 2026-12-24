@@ -25,6 +25,7 @@ var (
 	procInstEnd   = []byte("?>")
 	commentStart  = []byte("<!--")
 	commentEnd    = []byte("-->")
+	doubleHyphen  = []byte("--")
 	cdataStart    = []byte("<![CDATA[")
 	cdataEnd      = []byte("]]>")
 	doctypeStart  = []byte("<!DOCTYPE")
@@ -512,7 +513,15 @@ func (d *Decoder) readComment() ([]byte, bool) {
 	// Trim the trailing '-->'
 	d.buf.Remove(len(commentEnd))
 
-	return d.buf.Bytes(), true
+	data := d.buf.Bytes()
+
+	// XML doesn't allow "--" inside a comment. The trailing "-" is a part of "--->".
+	if bytes.Contains(data, doubleHyphen) || bytes.HasSuffix(data, []byte("-")) {
+		d.setSyntaxErrorf("invalid sequence -- in comment")
+		return nil, false
+	}
+
+	return data, true
 }
 
 // readCData reads a CDATA section (until `]]>`).

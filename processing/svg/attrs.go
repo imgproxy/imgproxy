@@ -1,6 +1,10 @@
 package svg
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
+)
 
 // defaultAttrs lists unprefixed attributes allowed on SVG-namespace elements.
 // Names are lowercase: matching is case-insensitive. The list is global,
@@ -65,18 +69,18 @@ var defaultAttrs = []string{
 }
 
 // defaultAttrSet is defaultAttrs as a set.
-var defaultAttrSet = newSet(defaultAttrs)
+var defaultAttrSet = collections.NewFoldedStringSet(defaultAttrs...)
 
 // xlinkAttrs and xmlAttrs list allowed attributes in the xlink and xml
 // namespaces, whatever prefix they are bound to.
 var (
-	xlinkAttrs = newSet([]string{"href", "title"})
-	xmlAttrs   = newSet([]string{"space", "id", "lang"})
+	xlinkAttrs = collections.NewFoldedStringSet("href", "title")
+	xmlAttrs   = collections.NewFoldedStringSet("space", "id", "lang")
 )
 
 // deniedAttrs are removed from all elements regardless of the allowlist:
 // they run script or hijack forms of the page the SVG is inlined into.
-var deniedAttrs = newSet([]string{"formaction", "srcdoc"})
+var deniedAttrs = collections.NewFoldedStringSet("formaction", "srcdoc")
 
 // unsafeEndTags are the elements whose closing tag in an attribute value can
 // break out of the surrounding markup when the document is re-parsed.
@@ -156,21 +160,4 @@ func hasPrefixFold(s, prefix string) bool {
 	}
 
 	return strings.EqualFold(s[:len(prefix)], prefix)
-}
-
-func newSet(names []string) map[string]struct{} {
-	set := make(map[string]struct{}, len(names))
-
-	for _, name := range names {
-		set[name] = struct{}{}
-	}
-
-	return set
-}
-
-// inSet reports whether the name, lowercased, is in the set of lowercase names.
-func inSet(set map[string]struct{}, name string) bool {
-	_, ok := set[strings.ToLower(name)]
-
-	return ok
 }

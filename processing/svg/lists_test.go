@@ -1,7 +1,7 @@
 package svg_test
 
 import (
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -46,14 +46,7 @@ func TestApplyListOverrides(t *testing.T) {
 
 			set := svg.ApplyListOverrides(defaults, tt.entries)
 
-			actual := make([]string, 0, len(set))
-			for name := range set {
-				actual = append(actual, name)
-			}
-
-			sort.Strings(actual)
-
-			require.Equal(t, tt.expected, actual)
+			require.Equal(t, tt.expected, slices.Sorted(set.All()))
 		})
 	}
 }

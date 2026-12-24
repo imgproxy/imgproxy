@@ -8,6 +8,7 @@ import (
 
 	"github.com/imgproxy/imgproxy/v4/imagedata"
 	"github.com/imgproxy/imgproxy/v4/imagetype"
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
 	"github.com/imgproxy/imgproxy/v4/options"
 	"github.com/imgproxy/imgproxy/v4/xmlparser"
 )
@@ -19,12 +20,9 @@ const (
 	xlinkNS = "http://www.w3.org/1999/xlink"
 )
 
-// animationTargetAttrs lists attributes that SMIL animations must not target,
+// deniedAnimationTargets lists attributes that SMIL animations must not target,
 // since animating them can turn a safe link into a javascript: one.
-var animationTargetAttrs = map[string]struct{}{
-	href:  {},
-	"src": {},
-}
+var deniedAnimationTargets = collections.NewFoldedStringSet(href, "src")
 
 // pool represents temorary pool for svg sanitized data
 var pool = sync.Pool{
@@ -38,8 +36,8 @@ type Processor struct {
 	config *Config
 
 	// tags and attrs are the effective allowlists (lowercase names)
-	tags  map[string]struct{}
-	attrs map[string]struct{}
+	tags  collections.FoldedStringSet
+	attrs collections.FoldedStringSet
 }
 
 // New creates a new SVG processor instance
@@ -178,7 +176,7 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 
 	// Strip <script>, <iframe>, <form>, <meta>, etc. in any namespace,
 	// unless the user explicitly allowed them
-	if inSet(deniedTags, tagName) && !inSet(p.tags, tagName) {
+	if deniedTags.Has(tagName) && !p.tags.Has(tagName) {
 		return false
 	}
 
@@ -186,7 +184,7 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 	// Elements in other namespaces (editor data, XHTML inside <foreignObject>, ...)
 	// are kept, only their attributes are filtered.
 	isSVG := el.NSURI == "" || el.NSURI == svgNS
-	if isSVG && !inSet(p.tags, tagName) {
+	if isSVG && !p.tags.Has(tagName) {
 		return false
 	}
 
@@ -221,21 +219,21 @@ func (p *Processor) isAllowedAttr(attr *xmlparser.Attribute, isSVG bool) bool {
 		// Namespace declarations
 		allowed = true
 	case prefix == "":
-		if isEventAttr(local) || inSet(deniedAttrs, local) {
+		if isEventAttr(local) || deniedAttrs.Has(local) {
 			break
 		}
 
 		if isSVG {
-			allowed = inSet(p.attrs, local) || isDataOrAriaAttr(local)
+			allowed = p.attrs.Has(local) || isDataOrAriaAttr(local)
 		} else {
 			allowed = true
 		}
 	default:
 		switch attr.NSURI {
 		case xlinkNS:
-			allowed = inSet(xlinkAttrs, local)
+			allowed = xlinkAttrs.Has(local)
 		case xmlparser.NamespaceXML:
-			allowed = inSet(xmlAttrs, local)
+			allowed = xmlAttrs.Has(local)
 		default:
 			allowed = !isEventAttr(local)
 		}
@@ -269,8 +267,8 @@ func isUnsafeAnimation(el *xmlparser.Node) bool {
 func isUnsafeAnimationTarget(target string) bool {
 	// The parser keeps attribute values verbatim, but consumers decode
 	// character references (e.g. "&#x68;ref" -> "href"), so decode before comparing.
-	target = strings.TrimSpace(xmlparser.DecodeCharRefs(target))
+	target = strings.TrimSpace(xmlparser.UnescapeString(target))
 	local := xmlparser.Name(target).Local()
 
-	return isEventAttr(local) || inSet(animationTargetAttrs, local)
+	return isEventAttr(local) || deniedAnimationTargets.Has(local)
 }

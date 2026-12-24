@@ -14,6 +14,7 @@
 - (pro) Improved advanced smart crop.
 - SVG sanitizer now uses allowlists of tags and attributes instead of removing only known unsafe ones.
 - SVG sanitizer now removes comments and processing instructions and converts CDATA sections to plain text.
+- SVGs with `--` inside comments are now rejected, as the XML specification requires.
 
 ### Fixed
 - Fixed SVG sanitizer bypasses via mixed-case element and attribute names, `xml-stylesheet` processing instructions, comments, CDATA sections, and unsafe HTML elements and attributes inside `foreignObject`.
