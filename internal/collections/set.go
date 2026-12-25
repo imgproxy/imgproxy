@@ -6,34 +6,33 @@ import (
 	"strings"
 )
 
-type set[K comparable] map[K]struct{}
+// Set is a generic set. Use make or a map literal to create it.
+type Set[K comparable] map[K]struct{}
 
-func (s set[K]) Add(key K) {
+func (s Set[K]) Add(key K) {
 	s[key] = struct{}{}
 }
 
-func (s set[K]) Remove(key K) {
+func (s Set[K]) Remove(key K) {
 	delete(s, key)
 }
 
-func (s set[K]) Has(key K) bool {
+func (s Set[K]) Has(key K) bool {
 	_, ok := s[key]
 
 	return ok
 }
 
 // All iterates over the keys in no particular order.
-func (s set[K]) All() iter.Seq[K] {
+func (s Set[K]) All() iter.Seq[K] {
 	return maps.Keys(s)
 }
 
 // StringSet is a case-sensitive set of strings.
-type StringSet struct {
-	set[string]
-}
+type StringSet = Set[string]
 
 func NewStringSet(keys ...string) StringSet {
-	s := StringSet{make(set[string], len(keys))}
+	s := make(StringSet, len(keys))
 
 	for _, key := range keys {
 		s.Add(key)
@@ -43,13 +42,12 @@ func NewStringSet(keys ...string) StringSet {
 }
 
 // FoldedStringSet is a case-insensitive set of strings. Keys are stored in lower case.
-// It must override every set method that takes a key.
 type FoldedStringSet struct {
-	set[string]
+	set Set[string] // not embedded, so that folding can't be bypassed
 }
 
 func NewFoldedStringSet(keys ...string) FoldedStringSet {
-	s := FoldedStringSet{make(set[string], len(keys))}
+	s := FoldedStringSet{make(Set[string], len(keys))}
 
 	for _, key := range keys {
 		s.Add(key)
@@ -68,4 +66,9 @@ func (s FoldedStringSet) Remove(key string) {
 
 func (s FoldedStringSet) Has(key string) bool {
 	return s.set.Has(strings.ToLower(key))
+}
+
+// All iterates over the lowercase keys in no particular order.
+func (s FoldedStringSet) All() iter.Seq[string] {
+	return s.set.All()
 }
