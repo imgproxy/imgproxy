@@ -836,24 +836,24 @@ func (s *SvgTestSuite) TestSanitizeCData() {
 			expected: `<style><![CDATA[a > b {}]]>c{content:"&lt;b&gt;"}</style>`,
 		},
 		{
-			name:     "style with harmless < in CDATA",
+			name:     "style with < in CDATA",
 			in:       `<style><![CDATA[g > a { content: "<&" }]]></style>`,
-			expected: `<style><![CDATA[g > a { content: "<&" }]]></style>`,
+			expected: `<style>g &gt; a { content: "&lt;&amp;" }</style>`,
 		},
 		{
 			name:     "style with media ranges in CDATA",
 			in:       `<style><![CDATA[@media (width < 100px) { a{} } @media (100px <= width <= 200px) { a{} }]]></style>`,
-			expected: `<style><![CDATA[@media (width < 100px) { a{} } @media (100px <= width <= 200px) { a{} }]]></style>`,
+			expected: `<style>@media (width &lt; 100px) { a{} } @media (100px &lt;= width &lt;= 200px) { a{} }</style>`,
 		},
 		{
 			name:     "style with a space after < in CDATA",
 			in:       `<style><![CDATA[a { content: "< img src=x>< /style>" }]]></style>`,
-			expected: `<style><![CDATA[a { content: "< img src=x>< /style>" }]]></style>`,
+			expected: `<style>a { content: "&lt; img src=x&gt;&lt; /style&gt;" }</style>`,
 		},
 		{
 			name:     "style with < at the end of CDATA",
 			in:       `<style><![CDATA[a{} <]]></style>`,
-			expected: `<style><![CDATA[a{} <]]></style>`,
+			expected: `<style>a{} &lt;</style>`,
 		},
 		{
 			name:     "style with an opening tag in CDATA",

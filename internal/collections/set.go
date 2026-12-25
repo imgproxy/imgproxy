@@ -6,8 +6,19 @@ import (
 	"strings"
 )
 
-// Set is a generic set. Use make or a map literal to create it.
+// Set is a generic set. Use NewSet to create it.
 type Set[K comparable] map[K]struct{}
+
+// NewSet creates a set with the given keys.
+func NewSet[K comparable](keys ...K) Set[K] {
+	s := make(Set[K], len(keys))
+
+	for _, key := range keys {
+		s.Add(key)
+	}
+
+	return s
+}
 
 func (s Set[K]) Add(key K) {
 	s[key] = struct{}{}
@@ -26,19 +37,6 @@ func (s Set[K]) Has(key K) bool {
 // All iterates over the keys in no particular order.
 func (s Set[K]) All() iter.Seq[K] {
 	return maps.Keys(s)
-}
-
-// StringSet is a case-sensitive set of strings.
-type StringSet = Set[string]
-
-func NewStringSet(keys ...string) StringSet {
-	s := make(StringSet, len(keys))
-
-	for _, key := range keys {
-		s.Add(key)
-	}
-
-	return s
 }
 
 // FoldedStringSet is a case-insensitive set of strings. Keys are stored in lower case.

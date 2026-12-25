@@ -10,7 +10,7 @@ import (
 )
 
 func TestSet(t *testing.T) {
-	s := collections.Set[int]{1: {}, 2: {}}
+	s := collections.NewSet(1, 2)
 	s.Add(3)
 	s.Remove(1)
 
@@ -19,8 +19,8 @@ func TestSet(t *testing.T) {
 	require.Equal(t, []int{2, 3}, slices.Sorted(s.All()))
 }
 
-func TestStringSet(t *testing.T) {
-	s := collections.NewStringSet("Foo", "bar")
+func TestSetString(t *testing.T) {
+	s := collections.NewSet("Foo", "bar")
 	s.Add("foo")
 	s.Remove("BAR")
 

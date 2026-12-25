@@ -3,7 +3,6 @@ package svg
 import (
 	"bytes"
 	"errors"
-	"regexp"
 	"strings"
 	"sync"
 
@@ -178,14 +177,12 @@ func isUnsafeComment(data string) bool {
 		hasRawTextEndTag(data)
 }
 
-// markupStartRe matches "<" that starts a tag, a comment, etc. in HTML.
-var markupStartRe = regexp.MustCompile(`<[a-zA-Z/!?]`)
-
-// isSafeStyleCData reports whether the token is a CDATA section without HTML markup.
+// isSafeStyleCData reports whether the token is a CDATA section without "<",
+// so it can't contain HTML markup. "<" is rare in CSS, and escaping it is harmless.
 func isSafeStyleCData(token xmlparser.Token) bool {
 	t, ok := token.(*xmlparser.Text)
 
-	return ok && t.CData && !markupStartRe.Match(t.Data)
+	return ok && t.CData && !bytes.ContainsRune(t.Data, '<')
 }
 
 // sanitizeElement sanitizes a single SVG element.
