@@ -179,3 +179,15 @@ func BenchmarkDocumentParsing(b *testing.B) {
 		}
 	}
 }
+
+func TestComments(t *testing.T) {
+	for _, comment := range []string{"<!---->", "<!-- a - b -->", "<!-->a-->", "<!--->a-->"} {
+		_, err := xmlparser.NewDocument(bytes.NewReader([]byte("<svg>" + comment + "</svg>")))
+		require.NoError(t, err, comment)
+	}
+
+	for _, comment := range []string{"<!-- a -- b -->", "<!-- a --->", "<!-- --!> -->"} {
+		_, err := xmlparser.NewDocument(bytes.NewReader([]byte("<svg>" + comment + "</svg>")))
+		require.ErrorAs(t, err, new(xmlparser.SyntaxError), comment)
+	}
+}

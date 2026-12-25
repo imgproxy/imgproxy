@@ -1,24 +1,19 @@
 package svg
 
 import (
-	"html"
 	"regexp"
 	"strings"
+
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
+	"github.com/imgproxy/imgproxy/v4/xmlparser"
 )
 
 // hrefSchemes lists schemes allowed in href/xlink:href on generic elements.
-var hrefSchemes = map[string]struct{}{
-	"http":  {},
-	"https": {},
-}
+var hrefSchemes = collections.NewFoldedStringSet("http", "https")
 
 // imageHrefSchemes is hrefSchemes plus "data", since <image> data: URIs are
 // allowed.
-var imageHrefSchemes = map[string]struct{}{
-	"http":  {},
-	"https": {},
-	"data":  {},
-}
+var imageHrefSchemes = collections.NewFoldedStringSet("http", "https", "data")
 
 // schemeRe matches a leading URI scheme, e.g. "https:" in "https://example.com".
 var schemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
@@ -28,7 +23,7 @@ var schemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 // and spaces. Without this, "java&#9;script:" would look like a relative
 // reference while browsers treat it as "javascript:".
 func normalizeHref(value string) string {
-	decoded := html.UnescapeString(value)
+	decoded := xmlparser.UnescapeString(value)
 
 	// Remove control characters from the contents string.
 	// By WHATWG URL spec, only tab, and cr/lf are removed.
@@ -47,7 +42,7 @@ func normalizeHref(value string) string {
 
 // isSafeHref reports whether value is safe to keep as href/xlink:href: empty,
 // a fragment/relative reference, or using one of allowedSchemes after normalization.
-func isSafeHref(value string, allowedSchemes map[string]struct{}) bool {
+func isSafeHref(value string, allowedSchemes collections.FoldedStringSet) bool {
 	normalized := normalizeHref(value)
 
 	if len(normalized) == 0 || normalized[0] == '#' {
@@ -60,8 +55,63 @@ func isSafeHref(value string, allowedSchemes map[string]struct{}) bool {
 		return true
 	}
 
-	scheme = strings.ToLower(strings.TrimSuffix(scheme, ":"))
-	_, allowed := allowedSchemes[scheme]
+	return allowedSchemes.Has(strings.TrimSuffix(scheme, ":"))
+}
 
-	return allowed
+// hrefRule is the href policy of an element.
+type hrefRule int
+
+const (
+	// hrefRuleDefault allows http(s) and relative references (e.g. <a>).
+	hrefRuleDefault hrefRule = iota
+	// hrefRuleFragment allows only same-document references (<use>), since it
+	// can import external/data content by reference.
+	hrefRuleFragment
+	// hrefRuleImage allows data: URIs in addition to the default (<image>, <img>,
+	// ...), since they commonly embed raster/vector data that way.
+	hrefRuleImage
+)
+
+// mediaTags lists elements that only display their URL as an image or media.
+var mediaTags = collections.NewFoldedStringSet("image", "img", "picture", "source", "video", "audio")
+
+// urlAttrs lists unprefixed attributes, other than href, that hold a URL.
+var urlAttrs = collections.NewFoldedStringSet("src", "data", "poster", "background", "action")
+
+// hrefRuleFor returns the href policy for the element name.
+func hrefRuleFor(tagName string) hrefRule {
+	switch {
+	case strings.EqualFold(tagName, "use"):
+		return hrefRuleFragment
+	case mediaTags.Has(tagName):
+		return hrefRuleImage
+	default:
+		return hrefRuleDefault
+	}
+}
+
+// isURLAttr reports whether the attribute is href (with any prefix) or another
+// attribute that holds a URL. Matching is case-insensitive: XML names are
+// case-sensitive, but HTML parsers lowercase them when the SVG is inlined.
+func isURLAttr(name xmlparser.Name) bool {
+	prefix, local := name.Split()
+
+	return strings.EqualFold(local, href) || (prefix == "" && urlAttrs.Has(local))
+}
+
+// isAllowedHref reports whether the attribute doesn't hold a URL, or holds one
+// permitted by the rule.
+func isAllowedHref(attr *xmlparser.Attribute, rule hrefRule) bool {
+	if !isURLAttr(attr.Name) {
+		return true
+	}
+
+	switch rule {
+	case hrefRuleFragment:
+		return len(attr.Value) == 0 || attr.Value[0] == '#'
+	case hrefRuleImage:
+		return isSafeHref(attr.Value, imageHrefSchemes)
+	default:
+		return isSafeHref(attr.Value, hrefSchemes)
+	}
 }

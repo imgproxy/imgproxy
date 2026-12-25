@@ -3,24 +3,26 @@ package svg
 import (
 	"bytes"
 	"errors"
-	"html"
 	"strings"
 	"sync"
 
 	"github.com/imgproxy/imgproxy/v4/imagedata"
 	"github.com/imgproxy/imgproxy/v4/imagetype"
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
 	"github.com/imgproxy/imgproxy/v4/options"
 	"github.com/imgproxy/imgproxy/v4/xmlparser"
 )
 
-const href = "href"
+const (
+	href = "href"
 
-// animationTargetAttrs lists attributes that SMIL animations must not target,
+	svgNS   = "http://www.w3.org/2000/svg"
+	xlinkNS = "http://www.w3.org/1999/xlink"
+)
+
+// deniedAnimationTargets lists attributes that SMIL animations must not target,
 // since animating them can turn a safe link into a javascript: one.
-var animationTargetAttrs = map[string]struct{}{
-	href:  {},
-	"src": {},
-}
+var deniedAnimationTargets = collections.NewFoldedStringSet(href, "src")
 
 // pool represents temorary pool for svg sanitized data
 var pool = sync.Pool{
@@ -32,13 +34,29 @@ var pool = sync.Pool{
 // Processor provides SVG processing capabilities
 type Processor struct {
 	config *Config
+
+	// tags and attrs are the effective allowlists (lowercase names)
+	tags  collections.FoldedStringSet
+	attrs collections.FoldedStringSet
 }
 
 // New creates a new SVG processor instance
 func New(config *Config) *Processor {
-	return &Processor{
+	p := &Processor{
 		config: config,
+		tags:   defaultTagSet,
+		attrs:  defaultAttrSet,
 	}
+
+	if len(config.AllowedTags) > 0 {
+		p.tags = applyListOverrides(defaultTags, config.AllowedTags)
+	}
+
+	if len(config.AllowedAttrs) > 0 {
+		p.attrs = applyListOverrides(defaultAttrs, config.AllowedAttrs)
+	}
+
+	return p
 }
 
 // Process processes the given image data.
@@ -59,7 +77,8 @@ func (p *Processor) Process(o *options.Options, data imagedata.ImageData) (image
 }
 
 // sanitize sanitizes the SVG data.
-// It strips <script> and unsafe attributes (on* events).
+// It keeps only allowlisted elements and attributes and strips everything that
+// can run script, including processing instructions and unsafe comments.
 // When no transformation is needed, it returns a Ref() of the input so the
 // caller always gets independent ownership.
 func (p *Processor) sanitize(data imagedata.ImageData) (imagedata.ImageData, error) {
@@ -78,15 +97,10 @@ func (p *Processor) sanitize(data imagedata.ImageData) (imagedata.ImageData, err
 		return nil, newSanitizeError(err)
 	}
 
-	// Entities are already expanded, so the DOCTYPE is no longer needed.
-	// Strip it to prevent various attacks like "Billion laughs".
-	doc.FilterChildren(func(child xmlparser.Token) bool {
-		_, isDoctype := child.(*xmlparser.Directive)
-		return !isDoctype
-	})
-
 	// Sanitize the document's children
-	doc.FilterChildNodes(p.sanitizeElement)
+	doc.FilterChildren(func(child xmlparser.Token) bool {
+		return isXMLDeclaration(child) || p.sanitizeToken(child)
+	})
 
 	buf, ok := pool.Get().(*bytes.Buffer)
 	if !ok {
@@ -114,6 +128,55 @@ func (p *Processor) sanitize(data imagedata.ImageData) (imagedata.ImageData, err
 	return newData, nil
 }
 
+// isXMLDeclaration reports whether the token is a well-formed <?xml ...?>.
+func isXMLDeclaration(token xmlparser.Token) bool {
+	pi, ok := token.(*xmlparser.ProcInst)
+
+	return ok && string(pi.Target) == "xml" && !bytes.ContainsAny(pi.Inst, "<>")
+}
+
+// cdataEscaper escapes the contents of a CDATA section to be used as plain text.
+var cdataEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// sanitizeToken sanitizes a single token.
+// It returns true if the token should be kept, false if it should be removed.
+func (p *Processor) sanitizeToken(token xmlparser.Token) bool {
+	switch t := token.(type) {
+	case *xmlparser.Node:
+		return p.sanitizeElement(t)
+
+	case *xmlparser.Text:
+		// HTML parsers don't support CDATA inside HTML elements and treat its
+		// contents as markup, so convert it to plain text.
+		if t.CData {
+			t.Data = []byte(cdataEscaper.Replace(string(t.Data)))
+			t.CData = false
+		}
+
+		return true
+
+	case *xmlparser.Comment:
+		return !isUnsafeComment(string(t.Data))
+
+	default:
+		// Processing instructions: HTML parsers end them earlier than XML ones,
+		// so they can hide markup. <?xml-stylesheet?> can also run XSLT.
+		//
+		// DOCTYPE: entities are already expanded, so it is no longer needed.
+		// Strip it to prevent various attacks like "Billion laughs".
+		return false
+	}
+}
+
+// isUnsafeComment reports whether HTML parsers end the comment earlier than XML
+// ones, so it can hide markup: "<!-->", "<!--->", or "</style>" inside an HTML <style>.
+// The parser already rejects comments with "--" inside.
+func isUnsafeComment(data string) bool {
+	return strings.HasPrefix(data, ">") ||
+		strings.HasPrefix(data, "->") ||
+		hasRawTextEndTag(data)
+}
+
 // sanitizeElement sanitizes a single SVG element.
 // It returns true if the element should be kept, false if it should be removed.
 func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
@@ -123,8 +186,17 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 
 	tagName := el.Name.Local()
 
-	// Strip <script>, <iframe>, and <form> tags
-	if tagName == "script" || tagName == "iframe" || tagName == "form" {
+	// Strip <script>, <iframe>, <form>, <meta>, etc. in any namespace,
+	// unless the user explicitly allowed them
+	if deniedTags.Has(tagName) && !p.tags.Has(tagName) {
+		return false
+	}
+
+	// Elements in the SVG namespace must be allowlisted.
+	// Elements in other namespaces (editor data, XHTML inside <foreignObject>, ...)
+	// are kept, only their attributes are filtered.
+	isSVG := el.NSURI == "" || el.NSURI == svgNS
+	if isSVG && !p.tags.Has(tagName) {
 		return false
 	}
 
@@ -133,51 +205,53 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 		return false
 	}
 
-	// Filter out unsafe attributes (such as on* events)
+	rule := hrefRuleFor(tagName)
+
+	// Keep only allowlisted attributes with safe values
 	el.Attrs.Filter(func(attr *xmlparser.Attribute) bool {
-		return !isEventAttr(attr.Name.Local())
+		return p.isAllowedAttr(attr, isSVG) && isAllowedHref(attr, rule)
 	})
 
-	switch tagName {
-	case "use":
-		// <use> can import external/data content by reference; only allow
-		// same-document fragment references (e.g. href="#id").
-		el.Attrs.Filter(func(attr *xmlparser.Attribute) bool {
-			if attr.Name.Local() != href {
-				return true
-			}
-			return len(attr.Value) == 0 || attr.Value[0] == '#'
-		})
-	case "image":
-		// <image> commonly embeds raster/vector data via data: URIs; allow
-		// that in addition to http(s) and same-document/relative references.
-		el.Attrs.Filter(func(attr *xmlparser.Attribute) bool {
-			if attr.Name.Local() != href {
-				return true
-			}
-			return isSafeHref(attr.Value, imageHrefSchemes)
-		})
-	default:
-		// Any other element (e.g. <a>) may only reference http(s), the
-		// current document (fragment), or a relative resource.
-		el.Attrs.Filter(func(attr *xmlparser.Attribute) bool {
-			if attr.Name.Local() != href {
-				return true
-			}
-			return isSafeHref(attr.Value, hrefSchemes)
-		})
-	}
-
 	// Recurse into children
-	el.FilterChildNodes(p.sanitizeElement)
+	el.FilterChildren(p.sanitizeToken)
 
 	// Keep this element
 	return true
 }
 
-// isEventAttr reports whether the attribute name is an event handler (starts with "on").
-func isEventAttr(name string) bool {
-	return len(name) >= 2 && strings.EqualFold(name[:2], "on")
+// isAllowedAttr reports whether the attribute can be kept.
+// isSVG tells whether the element is in the SVG namespace.
+func (p *Processor) isAllowedAttr(attr *xmlparser.Attribute, isSVG bool) bool {
+	prefix, local := attr.Name.Split()
+
+	var allowed bool
+
+	switch {
+	case prefix == "" && local == "xmlns", prefix == "xmlns":
+		// Namespace declarations
+		allowed = true
+	case prefix == "":
+		if isEventAttr(local) || deniedAttrs.Has(local) {
+			break
+		}
+
+		if isSVG {
+			allowed = p.attrs.Has(local) || isDataOrAriaAttr(local)
+		} else {
+			allowed = true
+		}
+	default:
+		switch attr.NSURI {
+		case xlinkNS:
+			allowed = xlinkAttrs.Has(local)
+		case xmlparser.NamespaceXML:
+			allowed = xmlAttrs.Has(local)
+		default:
+			allowed = !isEventAttr(local)
+		}
+	}
+
+	return allowed && !hasRawTextEndTag(attr.Value)
 }
 
 // isUnsafeAnimation reports whether el is a SMIL animation element that targets
@@ -185,24 +259,28 @@ func isEventAttr(name string) bool {
 // The animated value is not inspected.
 func isUnsafeAnimation(el *xmlparser.Node) bool {
 	tagName := el.Name.Local()
-	if tagName != "animate" && tagName != "set" {
+	if !strings.EqualFold(tagName, "animate") && !strings.EqualFold(tagName, "set") {
 		return false
 	}
 
-	target, ok := el.Attrs.GetByString("attributeName")
-	if !ok {
-		return false
+	for attr := range el.Attrs.Iter() {
+		// HTML parsers fix the case of both the element and the attribute names
+		// when the SVG is inlined, so match them case-insensitively.
+		if strings.EqualFold(attr.Name.String(), "attributeName") && isUnsafeAnimationTarget(attr.Value) {
+			return true
+		}
 	}
 
+	return false
+}
+
+// isUnsafeAnimationTarget reports whether the attributeName value refers to
+// a link attribute or an event handler.
+func isUnsafeAnimationTarget(target string) bool {
 	// The parser keeps attribute values verbatim, but consumers decode
 	// character references (e.g. "&#x68;ref" -> "href"), so decode before comparing.
-	target = strings.TrimSpace(html.UnescapeString(target))
+	target = strings.TrimSpace(xmlparser.UnescapeString(target))
 	local := xmlparser.Name(target).Local()
-	if isEventAttr(local) {
-		return true
-	}
 
-	_, unsafe := animationTargetAttrs[strings.ToLower(local)]
-
-	return unsafe
+	return isEventAttr(local) || deniedAnimationTargets.Has(local)
 }

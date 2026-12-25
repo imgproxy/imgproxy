@@ -2,6 +2,7 @@ package xmlparser
 
 import (
 	"bytes"
+	"html"
 	"regexp"
 	"strings"
 )
@@ -120,4 +121,71 @@ func replaceEntities[T string | []byte](
 	replaced = append(replaced, data...)
 
 	return T(replaced)
+}
+
+// UnescapeString decodes character references in an attribute value the way
+// browsers do. Unlike [html.UnescapeString], it always decodes numeric references
+// without the trailing semicolon: the former skips single-digit ones ("&#9").
+func UnescapeString(s string) string {
+	i := strings.IndexByte(s, '&')
+	if i < 0 {
+		return s
+	}
+
+	// Add missing semicolons to numeric character references.
+	// The buffer is allocated only when a semicolon is actually missing.
+	var (
+		b    strings.Builder
+		last int
+	)
+
+	for i >= 0 {
+		j := i + 1
+
+		if j < len(s) && s[j] == '#' {
+			j++
+
+			isDigitFn := isDigit
+			if j < len(s) && (s[j] == 'x' || s[j] == 'X') {
+				j++
+				isDigitFn = isHexDigit
+			}
+
+			start := j
+			for j < len(s) && isDigitFn(s[j]) {
+				j++
+			}
+
+			// Digits found and no trailing semicolon: add one
+			if j > start && (j == len(s) || s[j] != ';') {
+				if last == 0 {
+					b.Grow(len(s) + 4)
+				}
+				b.WriteString(s[last:j])
+				b.WriteByte(';')
+				last = j
+			}
+		}
+
+		k := strings.IndexByte(s[j:], '&')
+		if k < 0 {
+			break
+		}
+		i = j + k
+	}
+
+	if last > 0 {
+		b.WriteString(s[last:])
+		s = b.String()
+	}
+
+	return html.UnescapeString(s)
+}
+
+func isDigit(c byte) bool {
+	return '0' <= c && c <= '9'
+}
+
+func isHexDigit(c byte) bool {
+	return isDigit(c) || ('a' <= c && c <= 'f') || ('A' <= c && c <= 'F')
 }
