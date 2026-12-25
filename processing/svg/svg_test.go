@@ -731,6 +731,41 @@ func (s *SvgTestSuite) TestSanitizeInlined() {
 			`<svg><foreignObject><style xmlns="http://www.w3.org/1999/xhtml"><![CDATA[</style>` + payload +
 				`]]></style></foreignObject><rect/></svg>`,
 		},
+		{
+			"CDATA inside a style in foreignObject",
+			`<svg><foreignObject><style><![CDATA[</style>` + payload +
+				`]]></style></foreignObject><rect/></svg>`,
+		},
+		{
+			"CDATA inside a style in desc",
+			`<svg><desc><style><![CDATA[</style>` + payload +
+				`]]></style></desc><rect/></svg>`,
+		},
+		{
+			"CDATA inside a style after a breakout element",
+			`<svg><rect/><p xmlns="http://www.w3.org/1999/xhtml"></p><style><![CDATA[</style>` + payload +
+				`]]></style></svg>`,
+		},
+		{
+			"CDATA inside a style after a breakout font",
+			`<svg><rect/><font color="red"></font><style><![CDATA[</style>` + payload +
+				`]]></style></svg>`,
+		},
+		{
+			"CDATA inside a style after a breakout child",
+			`<svg><rect/><style><p xmlns="http://www.w3.org/1999/xhtml"></p><![CDATA[>` + payload +
+				`]]></style></svg>`,
+		},
+		{
+			"CDATA inside a prefixed style",
+			`<s:svg xmlns:s="http://www.w3.org/2000/svg"><rect/><s:style><![CDATA[>` + payload +
+				`]]></s:style></s:svg>`,
+		},
+		{
+			"CDATA inside a style in textarea",
+			`<svg><rect/><foreignObject><textarea xmlns="http://www.w3.org/1999/xhtml"><style><![CDATA[</textarea>` + payload +
+				`]]></style></textarea></foreignObject></svg>`,
+		},
 		{"uppercase xlink:href", `<svg><a xlink:HREF="javascript:alert(1)"><rect/></a></svg>`},
 		{
 			"tab reference without semicolon in attributeName",
@@ -778,21 +813,87 @@ func (s *SvgTestSuite) TestSanitizeInvalidComment() {
 	s.Require().ErrorAs(err, new(svg.SanitizeError))
 }
 
-// TestSanitizeCData checks that CDATA is converted to the equivalent plain text
+// TestSanitizeCData checks that only safe CDATA inside <style> is kept
 func (s *SvgTestSuite) TestSanitizeCData() {
+	tests := []struct {
+		name     string
+		in       string
+		expected string
+	}{
+		{
+			name:     "style",
+			in:       `<style><![CDATA[g > a { content: "&" }]]></style>`,
+			expected: `<style><![CDATA[g > a { content: "&" }]]></style>`,
+		},
+		{
+			name:     "style with whitespace around CDATA",
+			in:       "<style>\n<![CDATA[\n.a{fill:red}\n]]>\n</style>",
+			expected: "<style>\n<![CDATA[\n.a{fill:red}\n]]>\n</style>",
+		},
+		{
+			name:     "style with multiple CDATA sections",
+			in:       `<style><![CDATA[a > b {}]]><![CDATA[c{content:"<b>"}]]></style>`,
+			expected: `<style><![CDATA[a > b {}]]>c{content:"&lt;b&gt;"}</style>`,
+		},
+		{
+			name:     "style with harmless < in CDATA",
+			in:       `<style><![CDATA[g > a { content: "<&" }]]></style>`,
+			expected: `<style><![CDATA[g > a { content: "<&" }]]></style>`,
+		},
+		{
+			name:     "style with media ranges in CDATA",
+			in:       `<style><![CDATA[@media (width < 100px) { a{} } @media (100px <= width <= 200px) { a{} }]]></style>`,
+			expected: `<style><![CDATA[@media (width < 100px) { a{} } @media (100px <= width <= 200px) { a{} }]]></style>`,
+		},
+		{
+			name:     "style with a space after < in CDATA",
+			in:       `<style><![CDATA[a { content: "< img src=x>< /style>" }]]></style>`,
+			expected: `<style><![CDATA[a { content: "< img src=x>< /style>" }]]></style>`,
+		},
+		{
+			name:     "style with < at the end of CDATA",
+			in:       `<style><![CDATA[a{} <]]></style>`,
+			expected: `<style><![CDATA[a{} <]]></style>`,
+		},
+		{
+			name:     "style with an opening tag in CDATA",
+			in:       `<style><![CDATA[a { content: "<B>" }]]></style>`,
+			expected: `<style>a { content: "&lt;B&gt;" }</style>`,
+		},
+		{
+			name:     "style with a comment in CDATA",
+			in:       `<style><![CDATA[<!-- a{} -->]]></style>`,
+			expected: `<style>&lt;!-- a{} --&gt;</style>`,
+		},
+		{
+			name:     "style with markup in CDATA",
+			in:       `<style><![CDATA[g > a { content: "</style>&" }]]></style>`,
+			expected: `<style>g &gt; a { content: "&lt;/style&gt;&amp;" }</style>`,
+		},
+		{
+			name:     "not a style",
+			in:       `<text><![CDATA[a > b]]></text>`,
+			expected: `<text>a &gt; b</text>`,
+		},
+	}
+
 	config := svg.NewDefaultConfig()
 	svgProc := svg.New(&config)
 
-	in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
-		`<?xml version="1.0"?><svg><!-- x --><style><![CDATA[g > a { content: "<&" }]]></style></svg>`,
-	))
-	actual, err := svgProc.Process(options.New(), in)
-	s.Require().NoError(err)
+	wrap := func(content string) imagedata.ImageData {
+		return imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
+			`<?xml version="1.0"?><svg><!-- x -->`+content+`</svg>`,
+		))
+	}
 
-	expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
-		`<?xml version="1.0"?><svg><!-- x --><style>g &gt; a { content: "&lt;&amp;" }</style></svg>`,
-	))
-	s.compare(expected, actual)
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			actual, err := svgProc.Process(options.New(), wrap(tt.in))
+			s.Require().NoError(err)
+
+			s.compare(wrap(tt.expected), actual)
+		})
+	}
 }
 
 func TestSvg(t *testing.T) {

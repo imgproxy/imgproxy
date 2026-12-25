@@ -3,6 +3,7 @@ package svg
 import (
 	"bytes"
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -177,6 +178,16 @@ func isUnsafeComment(data string) bool {
 		hasRawTextEndTag(data)
 }
 
+// markupStartRe matches "<" that starts a tag, a comment, etc. in HTML.
+var markupStartRe = regexp.MustCompile(`<[a-zA-Z/!?]`)
+
+// isSafeStyleCData reports whether the token is a CDATA section without HTML markup.
+func isSafeStyleCData(token xmlparser.Token) bool {
+	t, ok := token.(*xmlparser.Text)
+
+	return ok && t.CData && !markupStartRe.Match(t.Data)
+}
+
 // sanitizeElement sanitizes a single SVG element.
 // It returns true if the element should be kept, false if it should be removed.
 func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
@@ -212,8 +223,12 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 		return p.isAllowedAttr(attr, isSVG) && isAllowedHref(attr, rule)
 	})
 
+	isStyle := strings.EqualFold(tagName, "style")
+
 	// Recurse into children
-	el.FilterChildren(p.sanitizeToken)
+	el.FilterChildren(func(child xmlparser.Token) bool {
+		return (isStyle && isSafeStyleCData(child)) || p.sanitizeToken(child)
+	})
 
 	// Keep this element
 	return true

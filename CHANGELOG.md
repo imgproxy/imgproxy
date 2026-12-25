@@ -13,7 +13,7 @@
 - OpenTelemetry logs exporter now exports logs in OpenTelemetry Log Data Model format instead of formatted strings.
 - (pro) Improved advanced smart crop.
 - SVG sanitizer now uses allowlists of tags and attributes instead of removing only known unsafe ones.
-- SVG sanitizer now removes processing instructions and comments that can hide markup from it, and converts CDATA sections to plain text.
+- SVG sanitizer now removes processing instructions and comments that can hide markup from it, and converts CDATA sections to plain text, except for those inside `<style>` that contain no HTML markup.
 - SVGs with `--` inside comments are now rejected, as the XML specification requires.
 
 ### Fixed
