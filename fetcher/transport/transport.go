@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/imgproxy/imgproxy/v4/fetcher/transport/generichttp"
+	"github.com/imgproxy/imgproxy/v4/internal/collections"
 
 	absStorage "github.com/imgproxy/imgproxy/v4/storage/abs"
 	fsStorage "github.com/imgproxy/imgproxy/v4/storage/fs"
@@ -21,7 +22,7 @@ import (
 type Transport struct {
 	config    *Config
 	transport *http.Transport
-	schemes   map[string]struct{}
+	schemes   collections.Set[string]
 }
 
 // New creates a new HTTP transport with no protocols registered
@@ -35,16 +36,11 @@ func New(config *Config) (*Transport, error) {
 		return nil, err
 	}
 
-	// http and https are always registered
-	schemes := map[string]struct{}{
-		SchemeHTTP:  {},
-		SchemeHTTPS: {},
-	}
-
 	t := &Transport{
 		config:    config,
 		transport: transport,
-		schemes:   schemes,
+		// http and https are always registered
+		schemes: collections.NewSet(SchemeHTTP, SchemeHTTPS),
 	}
 
 	err = t.registerAllProtocols()
@@ -63,14 +59,13 @@ func (t *Transport) Transport() *http.Transport {
 // RegisterProtocol registers a new transport protocol with the transport
 func (t *Transport) RegisterProtocol(scheme string, rt http.RoundTripper) {
 	t.transport.RegisterProtocol(scheme, rt)
-	t.schemes[scheme] = struct{}{}
+	t.schemes.Add(scheme)
 	slog.Info(fmt.Sprintf("Source URL scheme registered, you can now use %s:// source URLs", scheme), "scheme", scheme)
 }
 
 // IsProtocolRegistered checks if a protocol is registered in the transport
 func (t *Transport) IsProtocolRegistered(scheme string) bool {
-	_, ok := t.schemes[scheme]
-	return ok
+	return t.schemes.Has(scheme)
 }
 
 // RegisterAllProtocols registers all enabled protocols in the given transport
