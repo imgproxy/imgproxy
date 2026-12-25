@@ -50,13 +50,17 @@ func (s *SvgTestSuite) compare(expected, actual imagedata.ImageData) {
 
 func (s *SvgTestSuite) TestSanitize() {
 	origin := s.readTestFile("test1.svg")
+	defer origin.Close()
+
 	expected := s.readTestFile("test1.sanitized.svg")
+	defer expected.Close()
 
 	config := svg.NewDefaultConfig()
 	svgProc := svg.New(&config)
 
 	actual, err := svgProc.Process(options.New(), origin)
 	s.Require().NoError(err)
+	defer actual.Close()
 
 	s.compare(expected, actual)
 }
@@ -140,10 +144,15 @@ func (s *SvgTestSuite) TestSanitizeAnimation() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
 			actual, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer actual.Close()
 
 			expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.expected))
+			defer expected.Close()
+
 			s.compare(expected, actual)
 		})
 	}
@@ -183,10 +192,15 @@ func (s *SvgTestSuite) TestSanitizeEventAttrs() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
 			actual, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer actual.Close()
 
 			expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.expected))
+			defer expected.Close()
+
 			s.compare(expected, actual)
 		})
 	}
@@ -231,10 +245,15 @@ func (s *SvgTestSuite) TestSanitizeHref() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
 			actual, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer actual.Close()
 
 			expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.expected))
+			defer expected.Close()
+
 			s.compare(expected, actual)
 		})
 	}
@@ -326,10 +345,15 @@ func (s *SvgTestSuite) TestSanitizeLists() {
 			svgProc := svg.New(&config)
 
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
 			actual, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer actual.Close()
 
 			expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.expected))
+			defer expected.Close()
+
 			s.compare(expected, actual)
 		})
 	}
@@ -343,9 +367,11 @@ func (s *SvgTestSuite) TestSanitizeNestedEntities() {
 		`<!DOCTYPE svg [<!ENTITY a "javascript:"><!ENTITY b "&a;alert(1)">]>`+
 			`<svg><a href="&b;"><text>x</text></a></svg>`,
 	))
+	defer in.Close()
 
 	out, err := svgProc.Process(options.New(), in)
 	s.Require().NoError(err)
+	defer out.Close()
 
 	data, err := io.ReadAll(out.Reader())
 	s.Require().NoError(err)
@@ -374,9 +400,11 @@ func (s *SvgTestSuite) TestSanitizeBillionLaughs() {
 	fmt.Fprintf(&sb, `]><svg><text>&%s;</text></svg>`, prev)
 
 	in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(sb.String()))
+	defer in.Close()
 
 	out, err := svgProc.Process(options.New(), in)
 	s.Require().NoError(err)
+	defer out.Close()
 
 	size, err := out.Size()
 	s.Require().NoError(err)
@@ -420,8 +448,11 @@ func (s *SvgTestSuite) TestSanitizeSpacedEncoding() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
 			out, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer out.Close()
 
 			data, err := io.ReadAll(out.Reader())
 			s.Require().NoError(err)
@@ -444,9 +475,11 @@ func (s *SvgTestSuite) TestSanitizeEncodedNamespace() {
 	in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
 		`<svg xmlns="http://www.w3.org/2000/sv&#103;"><unknown/><rect unknownattr="1" width="1"/></svg>`,
 	))
+	defer in.Close()
 
 	out, err := svgProc.Process(options.New(), in)
 	s.Require().NoError(err)
+	defer out.Close()
 
 	data, err := io.ReadAll(out.Reader())
 	s.Require().NoError(err)
@@ -694,10 +727,16 @@ func (s *SvgTestSuite) TestSanitizeForeignContent() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, wrap(tt.in))
+			defer in.Close()
+
 			actual, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer actual.Close()
 
-			s.compare(imagedata.NewFromBytesWithFormat(imagetype.SVG, wrap(tt.expected)), actual)
+			expected := imagedata.NewFromBytesWithFormat(imagetype.SVG, wrap(tt.expected))
+			defer expected.Close()
+
+			s.compare(expected, actual)
 		})
 	}
 }
@@ -779,8 +818,11 @@ func (s *SvgTestSuite) TestSanitizeInlined() {
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
 			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
 			out, err := svgProc.Process(options.New(), in)
 			s.Require().NoError(err)
+			defer out.Close()
 
 			doc, err := html.Parse(out.Reader())
 			s.Require().NoError(err)
@@ -809,6 +851,8 @@ func (s *SvgTestSuite) TestSanitizeInvalidComment() {
 	in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(
 		`<svg><!-- --!><script>alert(1)</script> --><rect/></svg>`,
 	))
+	defer in.Close()
+
 	_, err := svgProc.Process(options.New(), in)
 	s.Require().ErrorAs(err, new(svg.SanitizeError))
 }
@@ -888,10 +932,17 @@ func (s *SvgTestSuite) TestSanitizeCData() {
 
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
-			actual, err := svgProc.Process(options.New(), wrap(tt.in))
-			s.Require().NoError(err)
+			in := wrap(tt.in)
+			defer in.Close()
 
-			s.compare(wrap(tt.expected), actual)
+			actual, err := svgProc.Process(options.New(), in)
+			s.Require().NoError(err)
+			defer actual.Close()
+
+			expected := wrap(tt.expected)
+			defer expected.Close()
+
+			s.compare(expected, actual)
 		})
 	}
 }
@@ -907,6 +958,12 @@ func BenchmarkSvgProcessing(b *testing.B) {
 	}
 
 	samples := []imagedata.ImageData{}
+
+	defer func() {
+		for _, sample := range samples {
+			sample.Close()
+		}
+	}()
 
 	err = filepath.Walk(testImagesPath, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -946,10 +1003,12 @@ func BenchmarkSvgProcessing(b *testing.B) {
 
 	for b.Loop() {
 		for _, sample := range samples {
-			_, err := svgProc.Process(opts, sample)
+			out, err := svgProc.Process(opts, sample)
 			if err != nil {
 				b.Fatal(err)
 			}
+
+			out.Close()
 		}
 	}
 }
