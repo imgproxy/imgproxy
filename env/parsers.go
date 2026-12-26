@@ -181,10 +181,15 @@ func parseImageTypesQuality(env string) (map[imagetype.Type]int, error) {
 // to compiled regular expressions using RegexpFromPattern.
 func parseURLPatterns(env string) ([]*regexp.Regexp, error) {
 	parts := strings.Split(env, ",")
-	result := make([]*regexp.Regexp, len(parts))
+	result := make([]*regexp.Regexp, 0, len(parts))
 
-	for i, p := range parts {
-		result[i] = RegexpFromPattern(strings.TrimSpace(p))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if len(p) == 0 {
+			continue
+		}
+
+		result = append(result, RegexpFromPattern(p))
 	}
 
 	return result, nil
