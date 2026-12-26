@@ -101,6 +101,16 @@ vips_foreign_load_ico_free_buffer(
 }
 
 /**
+ * Returns the image dimension stored in an ICO directory entry.
+ * It takes a single byte, so 256 is stored as 0.
+ */
+static int
+vips_foreign_load_ico_dimension(uint8_t value)
+{
+  return value == 0 ? 256 : value;
+}
+
+/**
  * Loads the header of the ICO image from the source.
  */
 static int
@@ -123,9 +133,13 @@ vips_foreign_load_ico_header(VipsForeignLoad *load)
   // Get the image count from the file header
   uint16_t count = GUINT16_FROM_LE(file_header.image_count);
 
-  // Now, let's find the largest image in the set
+  // Now, let's find the largest image in the set. The same size is often stored
+  // in several color depths, so we take the deepest one of them.
   ICONDIRENTRY_IcoHeader largest_image_header;
   memset(&largest_image_header, 0, sizeof(largest_image_header));
+
+  int largest_area = 0;
+  uint16_t largest_bpp = 0;
 
   for (int i = 0; i < count; i++) {
     ICONDIRENTRY_IcoHeader image_header;
@@ -136,13 +150,15 @@ vips_foreign_load_ico_header(VipsForeignLoad *load)
       return -1;
     }
 
-    // this image width/height is greater than the largest image width/height
-    // or this image width/height is 0 (which means 256)
-    bool image_is_larger = ((image_header.width > largest_image_header.width) || (image_header.height > largest_image_header.height) || (image_header.width == 0) || (image_header.height == 0));
+    int area = vips_foreign_load_ico_dimension(image_header.width) *
+        vips_foreign_load_ico_dimension(image_header.height);
+    uint16_t bpp = GUINT16_FROM_LE(image_header.bpp);
 
     // Update the largest image header
-    if (image_is_larger) {
+    if (area > largest_area || (area == largest_area && bpp > largest_bpp)) {
       memcpy(&largest_image_header, &image_header, sizeof(largest_image_header));
+      largest_area = area;
+      largest_bpp = bpp;
     }
   }
 
@@ -299,8 +315,8 @@ vips_foreign_load_ico_header(VipsForeignLoad *load)
       G_CALLBACK(vips_foreign_load_ico_free_buffer), data);
 
   // Check that target dimensions match the source dimensions.
-  int lhw = largest_image_header.width == 0 ? 256 : largest_image_header.width;
-  int lhh = largest_image_header.height == 0 ? 256 : largest_image_header.height;
+  int lhw = vips_foreign_load_ico_dimension(largest_image_header.width);
+  int lhh = vips_foreign_load_ico_dimension(largest_image_header.height);
 
   if (vips_image_get_width(ico->internal[0]) != lhw ||
       vips_image_get_height(ico->internal[0]) != lhh) {
