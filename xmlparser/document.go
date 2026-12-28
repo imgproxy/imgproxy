@@ -30,7 +30,8 @@ func NewDocument(r io.Reader) (*Document, error) {
 // "Billion Laughs" XML entity expansion attack.
 func (doc *Document) ReplaceEntities() error {
 	if em := ParseEntityMap(doc.Children); em != nil {
-		return doc.replaceEntities(em, 0)
+		budget := maxEntityExpansionBytes
+		return doc.replaceEntities(em, 0, &budget)
 	}
 	return nil
 }

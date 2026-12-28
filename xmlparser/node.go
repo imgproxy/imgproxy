@@ -7,6 +7,7 @@ import (
 	"io"
 	"iter"
 	"slices"
+	"strings"
 )
 
 // Node represents an XML node with a name, attributes, and child tokens.
@@ -200,10 +201,14 @@ func (n *Node) writeChildrenTo(w TokenWriter) error {
 
 // replaceEntities replaces XML entities in the node
 // according to the provided entity map.
-func (n *Node) replaceEntities(em map[string][]byte, depth int) error {
+func (n *Node) replaceEntities(em map[string][]byte, depth int, budget *int) error {
 	// Replace in attributes
 	for attr := range n.Attrs.Iter() {
-		attr.Value = ReplaceEntitiesString(attr.Value, em)
+		val, err := replaceEntities(attr.Value, em, strings.IndexByte, budget)
+		if err != nil {
+			return err
+		}
+		attr.Value = val
 	}
 
 	// newChildren contains the updated list of child tokens after entity replacement
@@ -218,7 +223,7 @@ func (n *Node) replaceEntities(em map[string][]byte, depth int) error {
 	for i, child := range n.Children {
 		switch c := child.(type) {
 		case *Node:
-			if err := c.replaceEntities(em, depth+1); err != nil {
+			if err := c.replaceEntities(em, depth+1, budget); err != nil {
 				return err
 			}
 
@@ -228,7 +233,11 @@ func (n *Node) replaceEntities(em map[string][]byte, depth int) error {
 				break
 			}
 
-			c.Data = ReplaceEntitiesBytes(c.Data, em)
+			data, err := replaceEntities(c.Data, em, bytes.IndexByte, budget)
+			if err != nil {
+				return err
+			}
+			c.Data = data
 
 			// Check if the new text contains any XML markup
 			if !slices.Contains(c.Data, '<') {
