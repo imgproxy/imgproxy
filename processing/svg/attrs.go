@@ -1,8 +1,6 @@
 package svg
 
 import (
-	"strings"
-
 	"github.com/imgproxy/imgproxy/v4/internal/collections"
 )
 
@@ -82,36 +80,6 @@ var (
 // they run script or hijack forms of the page the SVG is inlined into.
 var deniedAttrs = collections.NewFoldedStringSet("formaction", "srcdoc")
 
-// rawTextTags are the elements whose contents HTML parsers treat as text up to
-// the closing tag, wherever it is: even in an attribute value or a comment.
-var rawTextTags = strings.Fields(
-	"style script title xmp textarea noscript iframe noembed noframes",
-)
-
-// hasRawTextEndTag reports whether s contains a closing raw-text tag
-// ("</script", "</style", ...). For example, `</style><script>...` in
-// an attribute value inside an HTML <style> would start live markup.
-func hasRawTextEndTag(s string) bool {
-	for offset := 0; offset < len(s); {
-		i := strings.Index(s[offset:], "</")
-		if i < 0 {
-			break
-		}
-
-		start := offset + i + 2
-
-		for _, tag := range rawTextTags {
-			if hasPrefixFold(s[start:], tag) {
-				return true
-			}
-		}
-
-		offset = start
-	}
-
-	return false
-}
-
 // isEventAttr reports whether the (local) attribute name is an event handler
 // (onclick, onload, ...). Event handlers run script, so they are dropped
 // regardless of the attribute allowlist; matching on the "on" prefix also
@@ -125,18 +93,4 @@ func isEventAttr(name string) bool {
 // listed in the allowlist, but they are inert, so they are allowed by prefix.
 func isDataOrAriaAttr(name string) bool {
 	return hasPrefixFold(name, "data-") || hasPrefixFold(name, "aria-")
-}
-
-// isASCIILetter reports whether c is an ASCII letter (A-Z or a-z).
-func isASCIILetter(c byte) bool {
-	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
-}
-
-// hasPrefixFold reports whether s starts with the ASCII prefix, ignoring case.
-func hasPrefixFold(s, prefix string) bool {
-	if len(s) < len(prefix) {
-		return false
-	}
-
-	return strings.EqualFold(s[:len(prefix)], prefix)
 }

@@ -65,17 +65,17 @@ func ParseEntityMap(nodes []Token) map[string][]byte {
 }
 
 // ReplaceEntitiesBytes replaces XML entities in the given byte slice
-// according to the provided entity map, without an expansion limit.
-func ReplaceEntitiesBytes(data []byte, em map[string][]byte) []byte {
-	out, _ := replaceEntities(data, em, bytes.IndexByte, nil)
-	return out
+// according to the provided entity map. A non-nil budget caps total
+// expansion; nil means no limit.
+func ReplaceEntitiesBytes(data []byte, em map[string][]byte, budget *int) ([]byte, error) {
+	return replaceEntities(data, em, bytes.IndexByte, budget)
 }
 
 // ReplaceEntitiesString replaces XML entities in the given string
-// according to the provided entity map, without an expansion limit.
-func ReplaceEntitiesString(data string, em map[string][]byte) string {
-	out, _ := replaceEntities(data, em, strings.IndexByte, nil)
-	return out
+// according to the provided entity map. A non-nil budget caps total
+// expansion; nil means no limit.
+func ReplaceEntitiesString(data string, em map[string][]byte, budget *int) (string, error) {
+	return replaceEntities(data, em, strings.IndexByte, budget)
 }
 
 // replaceEntities substitutes &name; references from em. When budget is

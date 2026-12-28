@@ -7,7 +7,6 @@ import (
 	"io"
 	"iter"
 	"slices"
-	"strings"
 )
 
 // Node represents an XML node with a name, attributes, and child tokens.
@@ -110,6 +109,17 @@ func (n *Node) readFrom(r io.Reader, depth int) error {
 	return n.readFromDecoder(dec, depth)
 }
 
+// readFragment is like readFrom but for already decoded data,
+// so the data can't declare its encoding.
+func (n *Node) readFragment(data []byte, depth int) error {
+	dec := NewDecoder(bytes.NewReader(data))
+	defer dec.Close()
+
+	dec.encodingDeclared = true
+
+	return n.readFromDecoder(dec, depth)
+}
+
 // readFromDecoder reads XML data from the provided decoder
 // and populates the node and its children accordingly.
 func (n *Node) readFromDecoder(dec *Decoder, depth int) error {
@@ -204,7 +214,7 @@ func (n *Node) writeChildrenTo(w TokenWriter) error {
 func (n *Node) replaceEntities(em map[string][]byte, depth int, budget *int) error {
 	// Replace in attributes
 	for attr := range n.Attrs.Iter() {
-		val, err := replaceEntities(attr.Value, em, strings.IndexByte, budget)
+		val, err := ReplaceEntitiesString(attr.Value, em, budget)
 		if err != nil {
 			return err
 		}
@@ -233,7 +243,7 @@ func (n *Node) replaceEntities(em map[string][]byte, depth int, budget *int) err
 				break
 			}
 
-			data, err := replaceEntities(c.Data, em, bytes.IndexByte, budget)
+			data, err := ReplaceEntitiesBytes(c.Data, em, budget)
 			if err != nil {
 				return err
 			}
@@ -247,7 +257,7 @@ func (n *Node) replaceEntities(em map[string][]byte, depth int, budget *int) err
 			// It seems like the text contains XML markup, so we parse it into a new node.
 			// The new nodes inherit the xmlns bindings in effect at this node
 			nn := &Node{bindings: n.bindings}
-			if err := nn.readFrom(bytes.NewReader(c.Data), depth); err != nil {
+			if err := nn.readFragment(c.Data, depth); err != nil {
 				return err
 			}
 

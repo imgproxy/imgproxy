@@ -247,3 +247,50 @@ func TestDocumentLimits(t *testing.T) {
 		})
 	}
 }
+
+// TestDocumentEncoding checks that the encoding can be declared only once
+func TestDocumentEncoding(t *testing.T) {
+	const (
+		latin1 = `<?xml version="1.0" encoding="ISO-8859-1"?>`
+		utf8   = `<?xml version="1.0" encoding="UTF-8"?>`
+	)
+
+	tests := []struct {
+		name  string
+		in    string
+		valid bool
+	}{
+		{name: "no encoding", in: `<?xml version="1.0"?><svg/>`, valid: true},
+		{name: "single encoding", in: latin1 + "<svg/>", valid: true},
+		{name: "BOM and encoding", in: "\xEF\xBB\xBF" + utf8 + "<svg/>", valid: true},
+		{name: "encoding in another instruction", in: utf8 + `<?x encoding="UTF-8"?><svg/>`, valid: true},
+
+		{name: "different encodings", in: latin1 + utf8 + "<svg/>"},
+		{name: "different encodings, UTF-8 first", in: utf8 + latin1 + "<svg/>"},
+		{name: "same encoding", in: utf8 + utf8 + "<svg/>"},
+		{name: "second encoding inside an element", in: utf8 + "<svg>" + latin1 + "</svg>"},
+		{name: "twice in one declaration", in: `<?xml encoding="UTF-8" encoding='ISO-8859-1'?><svg/>`},
+		{
+			// The closing ">" is outside of the entity, so the declaration is complete only after the expansion
+			name: "second encoding in an entity",
+			in:   utf8 + `<!DOCTYPE svg [<!ENTITY p "<?xml encoding='ISO-8859-1'?">]><svg>&p;></svg>`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, err := xmlparser.NewDocument(strings.NewReader(tt.in))
+			if err == nil {
+				err = doc.ReplaceEntities()
+			}
+
+			if tt.valid {
+				require.NoError(t, err)
+				return
+			}
+
+			require.Error(t, err)
+			require.ErrorAs(t, err, new(xmlparser.SyntaxError))
+		})
+	}
+}

@@ -80,18 +80,22 @@ func TestReplaceEntities(t *testing.T) {
 	expected2 := `Value1`
 
 	t.Run("string", func(t *testing.T) {
-		result := xmlparser.ReplaceEntitiesString(input1, em)
+		result, err := xmlparser.ReplaceEntitiesString(input1, em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected1, result)
 
-		result = xmlparser.ReplaceEntitiesString(input2, em)
+		result, err = xmlparser.ReplaceEntitiesString(input2, em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected2, result)
 	})
 
 	t.Run("bytes", func(t *testing.T) {
-		result := xmlparser.ReplaceEntitiesBytes([]byte(input1), em)
+		result, err := xmlparser.ReplaceEntitiesBytes([]byte(input1), em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected1, string(result))
 
-		result = xmlparser.ReplaceEntitiesBytes([]byte(input2), em)
+		result, err = xmlparser.ReplaceEntitiesBytes([]byte(input2), em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected2, string(result))
 	})
 }
@@ -126,7 +130,7 @@ func BenchmarkReplaceEntitiesString(b *testing.B) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		_ = xmlparser.ReplaceEntitiesString(data, em)
+		_, _ = xmlparser.ReplaceEntitiesString(data, em, nil)
 	}
 }
 
@@ -142,6 +146,6 @@ func BenchmarkReplaceEntitiesBytes(b *testing.B) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		_ = xmlparser.ReplaceEntitiesBytes(data, em)
+		_, _ = xmlparser.ReplaceEntitiesBytes(data, em, nil)
 	}
 }

@@ -41,6 +41,9 @@ type Decoder struct {
 	err error
 
 	line int
+
+	// encodingDeclared tells that the encoding can't be declared anymore
+	encodingDeclared bool
 }
 
 func NewDecoder(r io.Reader) *Decoder {
@@ -460,6 +463,13 @@ func (d *Decoder) handleProcInstEncoding(data []byte) []byte {
 		// No encoding declaration found, return original data without changes
 		return data
 	}
+
+	// The regexp matches the last declaration, so look for another one before it
+	if d.encodingDeclared || encodingRE.Match(matches[1]) {
+		d.setSyntaxErrorf("encoding is declared more than once")
+		return data
+	}
+	d.encodingDeclared = true
 
 	// Get the encoding from the processing instruction data
 	encoding := bytes.Trim(matches[2], `"'`)
