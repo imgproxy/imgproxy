@@ -805,6 +805,29 @@ func (s *SvgTestSuite) TestSanitizeInlined() {
 			`<svg><rect/><foreignObject><textarea xmlns="http://www.w3.org/1999/xhtml"><style><![CDATA[</textarea>` + payload +
 				`]]></style></textarea></foreignObject></svg>`,
 		},
+		{
+			"attribute of an element with a leading colon",
+			`<svg xmlns="http://www.w3.org/2000/svg"><:g id='` + payload + `'/><rect/></svg>`,
+		},
+		{
+			"attribute of an SVG element with an underscore prefix",
+			`<svg xmlns="http://www.w3.org/2000/svg" xmlns:_="http://www.w3.org/2000/svg"><_:g id='` + payload +
+				`'/><rect/></svg>`,
+		},
+		{
+			"attribute of an SVG element with a non-ASCII prefix",
+			`<svg xmlns="http://www.w3.org/2000/svg" xmlns:é="http://www.w3.org/2000/svg"><é:g id='` + payload +
+				`'/><rect/></svg>`,
+		},
+		{
+			"entity in an attribute of a foreign element with an underscore",
+			`<!DOCTYPE svg [<!ENTITY p '` + payload + `'>]>` +
+				`<svg xmlns="http://www.w3.org/2000/svg"><_x xmlns="urn:x" a="&p;"/><rect/></svg>`,
+		},
+		{
+			"attribute of a foreign element with a leading digit",
+			`<svg xmlns="http://www.w3.org/2000/svg"><0x xmlns="urn:x" a='` + payload + `'/><rect/></svg>`,
+		},
 		{"uppercase xlink:href", `<svg><a xlink:HREF="javascript:alert(1)"><rect/></a></svg>`},
 		{
 			"tab reference without semicolon in attributeName",
@@ -943,6 +966,45 @@ func (s *SvgTestSuite) TestSanitizeCData() {
 			defer expected.Close()
 
 			s.compare(expected, actual)
+		})
+	}
+}
+
+// TestSanitizeResourceLimits checks that the sanitizer rejects SVGs that would
+// exhaust memory (entity expansion) or stack (deep nesting) when parsed.
+func (s *SvgTestSuite) TestSanitizeResourceLimits() {
+	withEntity := func(value, body string) string {
+		return `<!DOCTYPE svg [<!ENTITY p "` + value + `">]>` +
+			`<svg xmlns="http://www.w3.org/2000/svg">` + body + `</svg>`
+	}
+
+	text := strings.Repeat("A", 4096)
+
+	tests := []struct {
+		name string
+		in   string
+	}{
+		// 4 MiB of text
+		{"expansion in a text", withEntity(text, strings.Repeat("&p;", 1024))},
+		// 4 MiB spread over many attribute values
+		{"expansion in attributes", withEntity(text, strings.Repeat(`<g id="`+strings.Repeat("&p;", 16)+`"/>`, 64))},
+		// 4096 nested elements
+		{"nesting", withEntity(strings.Repeat("<g>", 64), "<g>"+strings.Repeat("&p;", 64)+"</g>")},
+	}
+
+	config := svg.NewDefaultConfig()
+	svgProc := svg.New(&config)
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			in := imagedata.NewFromBytesWithFormat(imagetype.SVG, []byte(tt.in))
+			defer in.Close()
+
+			out, err := svgProc.Process(options.New(), in)
+			if out != nil {
+				out.Close()
+			}
+			s.Require().ErrorAs(err, new(svg.SanitizeError))
 		})
 	}
 }

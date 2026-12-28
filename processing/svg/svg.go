@@ -20,6 +20,12 @@ const (
 	xlinkNS = "http://www.w3.org/1999/xlink"
 )
 
+// rawTextTags are the elements whose contents HTML parsers treat as text up to
+// the closing tag, wherever it is: even in an attribute value or a comment.
+var rawTextTags = strings.Fields(
+	"style script title xmp textarea noscript iframe noembed noframes",
+)
+
 // deniedAnimationTargets lists attributes that SMIL animations must not target,
 // since animating them can turn a safe link into a javascript: one.
 var deniedAnimationTargets = collections.NewFoldedStringSet(href, "src")
@@ -185,10 +191,54 @@ func isSafeStyleCData(token xmlparser.Token) bool {
 	return ok && t.CData && !bytes.ContainsRune(t.Data, '<')
 }
 
+// isASCIILetter reports whether c is an ASCII letter (A-Z or a-z).
+func isASCIILetter(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
+// hasPrefixFold reports whether s starts with the ASCII prefix, ignoring case.
+func hasPrefixFold(s, prefix string) bool {
+	if len(s) < len(prefix) {
+		return false
+	}
+
+	return strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+// hasRawTextEndTag reports whether s contains a closing raw-text tag
+// ("</script", "</style", ...). For example, `</style><script>...` in
+// an attribute value inside an HTML <style> would start live markup.
+func hasRawTextEndTag(s string) bool {
+	for offset := 0; offset < len(s); {
+		i := strings.Index(s[offset:], "</")
+		if i < 0 {
+			break
+		}
+
+		start := offset + i + 2
+
+		for _, tag := range rawTextTags {
+			if hasPrefixFold(s[start:], tag) {
+				return true
+			}
+		}
+
+		offset = start
+	}
+
+	return false
+}
+
 // sanitizeElement sanitizes a single SVG element.
 // It returns true if the element should be kept, false if it should be removed.
 func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 	if el == nil {
+		return false
+	}
+
+	// HTML reads a name not starting with an ASCII letter as text, turning its
+	// attributes into live markup when inlined. Drop it and its subtree.
+	if name := el.Name.String(); len(name) == 0 || !isASCIILetter(name[0]) {
 		return false
 	}
 

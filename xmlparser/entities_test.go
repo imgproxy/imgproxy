@@ -33,6 +33,28 @@ func TestParseEntityMap(t *testing.T) {
 	require.Equal(t, expected, em)
 }
 
+// TestParseEntityMapProcInst checks that declarations inside processing
+// instructions are ignored, as XML parsers don't see them
+func TestParseEntityMapProcInst(t *testing.T) {
+	directive := &xmlparser.Directive{
+		Data: []byte(` svg [
+		<?x <!ENTITY entity1 "Fake1"> ?>
+		<!ENTITY entity1 "Value1">
+		<!ENTITY entity2 "Value2">
+		<?x <!ENTITY entity2 "Fake2"> ?>
+	]`),
+	}
+
+	em := xmlparser.ParseEntityMap([]xmlparser.Token{directive})
+
+	expected := map[string][]byte{
+		"entity1": []byte("Value1"),
+		"entity2": []byte("Value2"),
+	}
+
+	require.Equal(t, expected, em)
+}
+
 func TestReplaceEntities(t *testing.T) {
 	em := map[string][]byte{
 		"entity1": []byte("Value1"),
@@ -58,18 +80,22 @@ func TestReplaceEntities(t *testing.T) {
 	expected2 := `Value1`
 
 	t.Run("string", func(t *testing.T) {
-		result := xmlparser.ReplaceEntitiesString(input1, em)
+		result, err := xmlparser.ReplaceEntitiesString(input1, em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected1, result)
 
-		result = xmlparser.ReplaceEntitiesString(input2, em)
+		result, err = xmlparser.ReplaceEntitiesString(input2, em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected2, result)
 	})
 
 	t.Run("bytes", func(t *testing.T) {
-		result := xmlparser.ReplaceEntitiesBytes([]byte(input1), em)
+		result, err := xmlparser.ReplaceEntitiesBytes([]byte(input1), em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected1, string(result))
 
-		result = xmlparser.ReplaceEntitiesBytes([]byte(input2), em)
+		result, err = xmlparser.ReplaceEntitiesBytes([]byte(input2), em, nil)
+		require.NoError(t, err)
 		require.Equal(t, expected2, string(result))
 	})
 }
@@ -104,7 +130,7 @@ func BenchmarkReplaceEntitiesString(b *testing.B) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		_ = xmlparser.ReplaceEntitiesString(data, em)
+		_, _ = xmlparser.ReplaceEntitiesString(data, em, nil)
 	}
 }
 
@@ -120,6 +146,6 @@ func BenchmarkReplaceEntitiesBytes(b *testing.B) {
 	b.ResetTimer()
 
 	for b.Loop() {
-		_ = xmlparser.ReplaceEntitiesBytes(data, em)
+		_, _ = xmlparser.ReplaceEntitiesBytes(data, em, nil)
 	}
 }

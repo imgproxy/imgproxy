@@ -7,8 +7,14 @@ import (
 	"strings"
 )
 
+// maxEntityExpansionBytes bounds the total bytes a document's entity
+// references may expand to, so a small SVG can't amplify into a huge
+// allocation and OOM-kill the process.
+const maxEntityExpansionBytes = 1 << 20 // 1 MiB
+
 var entityDeclRe = regexp.MustCompile(`<!ENTITY\s+(\S+)\s+("[^"]+"|'[^']+')\s*>`)
 var entityCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+var entityPIRe = regexp.MustCompile(`(?s)<\?.*?\?>`)
 
 // ParseEntityMap searches for a DOCTYPE directive in the given nodes
 // and extracts entity declarations into a map.
@@ -33,9 +39,14 @@ func ParseEntityMap(nodes []Token) map[string][]byte {
 
 	data := doctype.Data[start:]
 
-	// Remove comments to avoid false positives
+	// Remove comments and processing instructions to avoid false positives:
+	// XML parsers don't read entity declarations from inside them.
 	if bytes.Contains(data, commentStart) {
 		data = entityCommentRe.ReplaceAll(data, []byte{})
+	}
+
+	if bytes.Contains(data, procInstStart) {
+		data = entityPIRe.ReplaceAll(data, []byte{})
 	}
 
 	matches := entityDeclRe.FindAllSubmatch(data, -1)
@@ -54,22 +65,28 @@ func ParseEntityMap(nodes []Token) map[string][]byte {
 }
 
 // ReplaceEntitiesBytes replaces XML entities in the given byte slice
-// according to the provided entity map.
-func ReplaceEntitiesBytes(data []byte, em map[string][]byte) []byte {
-	return replaceEntities(data, em, bytes.IndexByte)
+// according to the provided entity map. A non-nil budget caps total
+// expansion; nil means no limit.
+func ReplaceEntitiesBytes(data []byte, em map[string][]byte, budget *int) ([]byte, error) {
+	return replaceEntities(data, em, bytes.IndexByte, budget)
 }
 
 // ReplaceEntitiesString replaces XML entities in the given string
-// according to the provided entity map.
-func ReplaceEntitiesString(data string, em map[string][]byte) string {
-	return replaceEntities(data, em, strings.IndexByte)
+// according to the provided entity map. A non-nil budget caps total
+// expansion; nil means no limit.
+func ReplaceEntitiesString(data string, em map[string][]byte, budget *int) (string, error) {
+	return replaceEntities(data, em, strings.IndexByte, budget)
 }
 
+// replaceEntities substitutes &name; references from em. When budget is
+// non-nil, each substituted value's length is charged against it and a
+// SyntaxError is returned, before allocating, once it would go negative.
 func replaceEntities[T string | []byte](
 	data T,
 	em map[string][]byte,
 	indexFn func(T, byte) int,
-) T {
+	budget *int,
+) (T, error) {
 	var replaced []byte
 
 	searchInd := 0
@@ -94,6 +111,14 @@ func replaceEntities[T string | []byte](
 
 		// Find the replacement value
 		if val, ok := em[string(name)]; ok {
+			if budget != nil {
+				if *budget -= len(val); *budget < 0 {
+					return data, newSyntaxError(
+						"entity expansion is too large (max %d bytes)", maxEntityExpansionBytes,
+					)
+				}
+			}
+
 			// If this is the first replacement, prealloc the replaced slice
 			if len(replaced) == 0 {
 				replaced = make([]byte, 0, len(data))
@@ -114,13 +139,13 @@ func replaceEntities[T string | []byte](
 
 	// If no replacements were made, return the original data
 	if len(replaced) == 0 {
-		return data
+		return data, nil
 	}
 
 	// Append any remaining data after the last entity
 	replaced = append(replaced, data...)
 
-	return T(replaced)
+	return T(replaced), nil
 }
 
 // UnescapeString decodes character references in an attribute value the way
