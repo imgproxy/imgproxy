@@ -15,9 +15,12 @@
 - SVG sanitizer now uses allowlists of tags and attributes instead of removing only known unsafe ones.
 - SVG sanitizer now removes processing instructions and comments that can hide markup from it, and converts CDATA sections to plain text, except for those inside `<style>` that contain no `<`.
 - SVGs with `--` inside comments are now rejected, as the XML specification requires.
+- SVGs with too deep nesting, too large entity expansion, or multiple encoding declarations are now rejected.
 
 ### Fixed
 - Fixed SVG sanitizer bypasses via mixed-case element and attribute names, `xml-stylesheet` processing instructions, comments, CDATA sections, and unsafe HTML elements and attributes inside `foreignObject`.
+- Fixed SVG sanitizer bypasses via non-ASCII element names, `<` in attribute values, double encoding, and entities in processing instructions.
+- Fixed crashes and memory exhaustion via SVGs with deeply nested elements or excessive entity expansion.
 
 ## [4.0.28] - 2026-12-21
 ### Fixed
