@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -189,5 +190,60 @@ func TestComments(t *testing.T) {
 	for _, comment := range []string{"<!-- a -- b -->", "<!-- a --->", "<!-- --!> -->"} {
 		_, err := xmlparser.NewDocument(bytes.NewReader([]byte("<svg>" + comment + "</svg>")))
 		require.ErrorAs(t, err, new(xmlparser.SyntaxError), comment)
+	}
+}
+
+// TestDocumentLimits checks that small documents can't exhaust memory or stack.
+// The payloads are big enough to exceed the limits but not to crash the tests.
+func TestDocumentLimits(t *testing.T) {
+	const (
+		depth = 4096
+		refs  = 1024
+	)
+
+	withEntity := func(value, body string) string {
+		return `<!DOCTYPE svg [<!ENTITY p "` + value + `">]><svg>` + body + `</svg>`
+	}
+
+	nested := func(depth int) string {
+		return strings.Repeat("<g>", depth) + strings.Repeat("</g>", depth)
+	}
+
+	text := strings.Repeat("A", 4096)
+
+	tests := []struct {
+		name  string
+		in    string
+		valid bool
+	}{
+		{name: "regular nesting", in: "<svg>" + nested(200) + "</svg>", valid: true},
+		{name: "regular nesting in an entity", in: withEntity(nested(100), "<g>&p;</g>"), valid: true},
+		{name: "regular expansion", in: withEntity(text, `<g id="&p;"/>&p;`), valid: true},
+
+		{name: "nesting", in: "<svg>" + nested(depth) + "</svg>"},
+		{name: "nesting in an entity", in: withEntity(nested(depth), "&p;")},
+		{name: "nesting in a repeated entity", in: withEntity(strings.Repeat("<g>", 64), strings.Repeat("&p;", depth/64))},
+		{name: "expansion in a text", in: withEntity(text, strings.Repeat("&p;", refs))},
+		{name: "expansion in multiple texts", in: withEntity(text, strings.Repeat("<g>&p;</g>", refs))},
+		{name: "expansion in an attribute", in: withEntity(text, `<g id="`+strings.Repeat("&p;", refs)+`"/>`)},
+		{name: "expansion in multiple attributes", in: withEntity(text, strings.Repeat(`<g id="&p;"/>`, refs))},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, err := xmlparser.NewDocument(strings.NewReader(tt.in))
+			if err == nil {
+				err = doc.ReplaceEntities()
+			}
+
+			if tt.valid {
+				require.NoError(t, err)
+				return
+			}
+
+			// Don't use ErrorAs here: it's noisy when there is no error
+			require.Error(t, err)
+			require.ErrorAs(t, err, new(xmlparser.SyntaxError))
+		})
 	}
 }

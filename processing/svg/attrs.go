@@ -127,6 +127,11 @@ func isDataOrAriaAttr(name string) bool {
 	return hasPrefixFold(name, "data-") || hasPrefixFold(name, "aria-")
 }
 
+// isASCIILetter reports whether c is an ASCII letter (A-Z or a-z).
+func isASCIILetter(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
 // hasPrefixFold reports whether s starts with the ASCII prefix, ignoring case.
 func hasPrefixFold(s, prefix string) bool {
 	if len(s) < len(prefix) {

@@ -50,8 +50,16 @@ func (e *StartElement) writeAttrsTo(w TokenWriter) error {
 			return err
 		}
 
-		quote := byte('"')
 		val := attr.Value
+
+		// XML 1.0 forbids '<' in attribute values. Escape it so the value
+		// can't open a tag when the SVG is inlined into an HTML page and the
+		// enclosing element is treated as raw text.
+		if strings.IndexByte(val, '<') >= 0 {
+			val = strings.ReplaceAll(val, "<", "&lt;")
+		}
+
+		quote := byte('"')
 
 		if strings.IndexByte(val, '"') >= 0 {
 			if strings.IndexByte(val, '\'') >= 0 {

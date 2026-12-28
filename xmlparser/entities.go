@@ -9,6 +9,7 @@ import (
 
 var entityDeclRe = regexp.MustCompile(`<!ENTITY\s+(\S+)\s+("[^"]+"|'[^']+')\s*>`)
 var entityCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+var entityPIRe = regexp.MustCompile(`(?s)<\?.*?\?>`)
 
 // ParseEntityMap searches for a DOCTYPE directive in the given nodes
 // and extracts entity declarations into a map.
@@ -33,9 +34,14 @@ func ParseEntityMap(nodes []Token) map[string][]byte {
 
 	data := doctype.Data[start:]
 
-	// Remove comments to avoid false positives
+	// Remove comments and processing instructions to avoid false positives:
+	// XML parsers don't read entity declarations from inside them.
 	if bytes.Contains(data, commentStart) {
 		data = entityCommentRe.ReplaceAll(data, []byte{})
+	}
+
+	if bytes.Contains(data, procInstStart) {
+		data = entityPIRe.ReplaceAll(data, []byte{})
 	}
 
 	matches := entityDeclRe.FindAllSubmatch(data, -1)

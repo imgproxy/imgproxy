@@ -15,7 +15,7 @@ func NewDocument(r io.Reader) (*Document, error) {
 		Attrs: NewAttributes(),
 	}
 
-	if err := doc.readFrom(r); err != nil {
+	if err := doc.readFrom(r, 0); err != nil {
 		return nil, err
 	}
 
@@ -30,7 +30,7 @@ func NewDocument(r io.Reader) (*Document, error) {
 // "Billion Laughs" XML entity expansion attack.
 func (doc *Document) ReplaceEntities() error {
 	if em := ParseEntityMap(doc.Children); em != nil {
-		return doc.replaceEntities(em)
+		return doc.replaceEntities(em, 0)
 	}
 	return nil
 }

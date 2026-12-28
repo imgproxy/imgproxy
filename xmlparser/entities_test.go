@@ -33,6 +33,28 @@ func TestParseEntityMap(t *testing.T) {
 	require.Equal(t, expected, em)
 }
 
+// TestParseEntityMapProcInst checks that declarations inside processing
+// instructions are ignored, as XML parsers don't see them
+func TestParseEntityMapProcInst(t *testing.T) {
+	directive := &xmlparser.Directive{
+		Data: []byte(` svg [
+		<?x <!ENTITY entity1 "Fake1"> ?>
+		<!ENTITY entity1 "Value1">
+		<!ENTITY entity2 "Value2">
+		<?x <!ENTITY entity2 "Fake2"> ?>
+	]`),
+	}
+
+	em := xmlparser.ParseEntityMap([]xmlparser.Token{directive})
+
+	expected := map[string][]byte{
+		"entity1": []byte("Value1"),
+		"entity2": []byte("Value2"),
+	}
+
+	require.Equal(t, expected, em)
+}
+
 func TestReplaceEntities(t *testing.T) {
 	em := map[string][]byte{
 		"entity1": []byte("Value1"),

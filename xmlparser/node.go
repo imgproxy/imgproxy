@@ -94,18 +94,24 @@ func (n *Node) WriteTo(w TokenWriter) error {
 	return nil
 }
 
-// readFrom reads XML data from the provided reader
-// and populates the node and its children accordingly.
-func (n *Node) readFrom(r io.Reader) error {
+// maxNestingDepth bounds element nesting: parsing opens one stack frame per
+// nested element, so without a limit a deeply nested document (or one expanded
+// from an entity) overflows the goroutine stack with an unrecoverable error.
+const maxNestingDepth = 1024
+
+// readFrom reads XML data from r into the node, starting at the given nesting
+// depth so markup re-parsed from an expanded entity keeps counting from where
+// it sits in the tree instead of resetting to zero.
+func (n *Node) readFrom(r io.Reader, depth int) error {
 	dec := NewDecoder(r)
 	defer dec.Close()
 
-	return n.readFromDecoder(dec)
+	return n.readFromDecoder(dec, depth)
 }
 
 // readFromDecoder reads XML data from the provided decoder
 // and populates the node and its children accordingly.
-func (n *Node) readFromDecoder(dec *Decoder) error {
+func (n *Node) readFromDecoder(dec *Decoder, depth int) error {
 	for {
 		// Read raw token so decoder doesn't mess with attributes and namespaces.
 		tok, err := dec.Token()
@@ -135,7 +141,11 @@ func (n *Node) readFromDecoder(dec *Decoder) error {
 			n.Children = append(n.Children, nn)
 
 			if !t.SelfClosing {
-				if err := nn.readFromDecoder(dec); err != nil {
+				if depth+1 > maxNestingDepth {
+					return newSyntaxError("XML nesting is too deep (max %d)", maxNestingDepth)
+				}
+
+				if err := nn.readFromDecoder(dec, depth+1); err != nil {
 					return err
 				}
 			}
@@ -190,7 +200,7 @@ func (n *Node) writeChildrenTo(w TokenWriter) error {
 
 // replaceEntities replaces XML entities in the node
 // according to the provided entity map.
-func (n *Node) replaceEntities(em map[string][]byte) error {
+func (n *Node) replaceEntities(em map[string][]byte, depth int) error {
 	// Replace in attributes
 	for attr := range n.Attrs.Iter() {
 		attr.Value = ReplaceEntitiesString(attr.Value, em)
@@ -208,7 +218,7 @@ func (n *Node) replaceEntities(em map[string][]byte) error {
 	for i, child := range n.Children {
 		switch c := child.(type) {
 		case *Node:
-			if err := c.replaceEntities(em); err != nil {
+			if err := c.replaceEntities(em, depth+1); err != nil {
 				return err
 			}
 
@@ -228,7 +238,7 @@ func (n *Node) replaceEntities(em map[string][]byte) error {
 			// It seems like the text contains XML markup, so we parse it into a new node.
 			// The new nodes inherit the xmlns bindings in effect at this node
 			nn := &Node{bindings: n.bindings}
-			if err := nn.readFrom(bytes.NewReader(c.Data)); err != nil {
+			if err := nn.readFrom(bytes.NewReader(c.Data), depth); err != nil {
 				return err
 			}
 

@@ -192,6 +192,15 @@ func (p *Processor) sanitizeElement(el *xmlparser.Node) bool {
 		return false
 	}
 
+	// HTML parsers open a start tag only when '<' is followed by an ASCII
+	// letter. An element whose qualified name starts with anything else
+	// ('_', ':', a digit, a non-ASCII byte) is emitted as text when the SVG
+	// is inlined into an HTML page, which turns its serialized attributes
+	// into live markup. Drop it and its subtree.
+	if name := el.Name.String(); len(name) == 0 || !isASCIILetter(name[0]) {
+		return false
+	}
+
 	tagName := el.Name.Local()
 
 	// Strip <script>, <iframe>, <form>, <meta>, etc. in any namespace,
