@@ -21,6 +21,8 @@
 - Fixed SVG sanitizer bypasses via mixed-case element and attribute names, `xml-stylesheet` processing instructions, comments, CDATA sections, and unsafe HTML elements and attributes inside `foreignObject`.
 - Fixed SVG sanitizer bypasses via non-ASCII element names, `<` in attribute values, double encoding, and entities in processing instructions.
 - Fixed crashes and memory exhaustion via SVGs with deeply nested elements or excessive entity expansion.
+- Fixed the source address guards not detecting IPv4 addresses embedded in IPv4-translated IPv6 addresses (`::ffff:0:0:0/96`).
+- Fixed the private address guard not detecting benchmarking, documentation, reserved, and other special-use address ranges.
 
 ## [4.0.28] - 2026-12-21
 ### Fixed

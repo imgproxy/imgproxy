@@ -46,9 +46,39 @@ func TestIsPrivate(t *testing.T) {
 		{name: "NAT64 local-use /64 172.16.0.1", ip: "64:ff9b:1:0:ac:1000:100:0", expectPriv: true},
 		{name: "NAT64 local-use /96 8.8.8.8", ip: "64:ff9b:1::808:808", expectPriv: false},
 		{name: "NAT64 local-use /48 8.8.8.8", ip: "64:ff9b:1:808:8:800::", expectPriv: false},
-		{name: "NAT64 local-use /96 203.0.113.10", ip: "64:ff9b:1::cb00:710a", expectPriv: false},
+		{name: "NAT64 local-use /96 TEST-NET-3 203.0.113.10", ip: "64:ff9b:1::cb00:710a", expectPriv: true},
 		// The bytes the buggy implementation matched; not a NAT64 prefix at all.
 		{name: "Not local-use 64ff:9b01::", ip: "64ff:9b01:0:a00:0:100::", expectPriv: false},
+
+		// RFC 2765 IPv4-translated (::ffff:0:0:0/96)
+		{name: "IPv4-translated 10.0.0.1", ip: "::ffff:0:a00:1", expectPriv: true},
+		{name: "IPv4-translated 8.8.8.8", ip: "::ffff:0:808:808", expectPriv: false},
+
+		// IANA special-use ranges
+		{name: "IETF protocol assignments", ip: "192.0.0.192", expectPriv: true},
+		{name: "Just after IETF protocol assignments", ip: "192.0.1.0", expectPriv: false},
+		{name: "TEST-NET-1", ip: "192.0.2.1", expectPriv: true},
+		{name: "TEST-NET-2", ip: "198.51.100.1", expectPriv: true},
+		{name: "TEST-NET-3", ip: "203.0.113.1", expectPriv: true},
+		{name: "Just before benchmarking", ip: "198.17.255.255", expectPriv: false},
+		{name: "Benchmarking start", ip: "198.18.0.0", expectPriv: true},
+		{name: "Benchmarking end", ip: "198.19.255.255", expectPriv: true},
+		{name: "Just after benchmarking", ip: "198.20.0.0", expectPriv: false},
+		{name: "Reserved 240/4", ip: "240.0.0.1", expectPriv: true},
+		{name: "Limited broadcast", ip: "255.255.255.255", expectPriv: true},
+		{name: "IPv4-mapped benchmarking", ip: "::ffff:198.18.0.1", expectPriv: true},
+		{name: "NAT64 well-known benchmarking", ip: "64:ff9b::198.18.0.1", expectPriv: true},
+		{name: "IPv6 discard-only", ip: "100::1", expectPriv: true},
+		{name: "IPv6 benchmarking", ip: "2001:2::1", expectPriv: true},
+		{name: "IPv6 documentation 2001:db8::/32", ip: "2001:db8::1", expectPriv: true},
+		{name: "IPv6 documentation 3fff::/20", ip: "3fff::1", expectPriv: true},
+		{name: "Just after 3fff::/20", ip: "3fff:1000::1", expectPriv: false},
+		{name: "IPv6 SRv6 SIDs", ip: "5f00::1", expectPriv: true},
+		{name: "IPv6 site-local", ip: "fec0::1", expectPriv: true},
+
+		// Governed by the loopback check only
+		{name: "IPv6 loopback is not private", ip: "::1", expectPriv: false},
+		{name: "IPv6 unspecified is not private", ip: "::", expectPriv: false},
 	}
 
 	for _, tc := range testCases {
@@ -94,6 +124,23 @@ func TestUnwrap(t *testing.T) {
 			name:            "IPv4-compatible loopback 127.0.0.1",
 			ip:              net.ParseIP("::127.0.0.1"),
 			expectUnwrapped: net.ParseIP("127.0.0.1"),
+		},
+
+		// RFC 2765 IPv4-translated (::ffff:0:a.b.c.d / ::ffff:0:0:0/96)
+		{
+			name:            "IPv4-translated private 10.0.0.1",
+			ip:              net.ParseIP("::ffff:0:a00:1"),
+			expectUnwrapped: net.ParseIP("10.0.0.1"),
+		},
+		{
+			name:            "IPv4-translated loopback 127.0.0.1",
+			ip:              net.ParseIP("::ffff:0:7f00:1"),
+			expectUnwrapped: net.ParseIP("127.0.0.1"),
+		},
+		{
+			name:            "IPv4-translated public 8.8.8.8",
+			ip:              net.ParseIP("::ffff:0:808:808"),
+			expectUnwrapped: net.ParseIP("8.8.8.8"),
 		},
 
 		// RFC 3056 6to4 (2002:a.b.c.d::/16)
@@ -259,6 +306,7 @@ func TestIsLoopback(t *testing.T) {
 		{name: "IPv4 loopback 127.0.0.1", ip: "127.0.0.1", expectLoopback: true},
 		{name: "IPv4 loopback 127.0.0.254", ip: "127.0.0.254", expectLoopback: true},
 		{name: "IPv4 unspecified 0.0.0.0", ip: "0.0.0.0", expectLoopback: true},
+		{name: "IPv4 this network 0.1.2.3", ip: "0.1.2.3", expectLoopback: true},
 
 		// IPv4 public
 		{name: "IPv4 public 8.8.8.8", ip: "8.8.8.8", expectLoopback: false},
@@ -275,6 +323,8 @@ func TestIsLoopback(t *testing.T) {
 		{name: "IPv4-compatible loopback ::127.0.0.1", ip: "::127.0.0.1", expectLoopback: true},
 		{name: "NAT64 local-use /96 loopback 127.0.0.1", ip: "64:ff9b:1::7f00:1", expectLoopback: true},
 		{name: "NAT64 local-use /96 public 8.8.8.8", ip: "64:ff9b:1::808:808", expectLoopback: false},
+		{name: "IPv4-translated loopback 127.0.0.1", ip: "::ffff:0:7f00:1", expectLoopback: true},
+		{name: "IPv4-translated public 8.8.8.8", ip: "::ffff:0:808:808", expectLoopback: false},
 	}
 
 	for _, tc := range testCases {
@@ -311,6 +361,8 @@ func TestIsLinkLocal(t *testing.T) {
 		{name: "IPv4-compatible link-local ::169.254.0.1", ip: "::169.254.0.1", expectLinkLocal: true},
 		{name: "NAT64 local-use /96 link-local 169.254.169.254", ip: "64:ff9b:1::a9fe:a9fe", expectLinkLocal: true},
 		{name: "NAT64 local-use /96 public 8.8.8.8", ip: "64:ff9b:1::808:808", expectLinkLocal: false},
+		{name: "IPv4-translated link-local 169.254.169.254", ip: "::ffff:0:a9fe:a9fe", expectLinkLocal: true},
+		{name: "IPv4-translated public 8.8.8.8", ip: "::ffff:0:808:808", expectLinkLocal: false},
 	}
 
 	for _, tc := range testCases {
